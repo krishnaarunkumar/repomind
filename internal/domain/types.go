@@ -76,6 +76,11 @@ type Symbol struct {
 	Doc                 string     `json:"doc,omitempty"`
 	File                string     `json:"file,omitempty"`
 	Language            string     `json:"language,omitempty"`
+	// Bases and AssignedAttributes describe Python classes for the resolver.
+	Bases              []string `json:"bases,omitempty"`
+	AssignedAttributes []string `json:"assigned_attributes,omitempty"`
+	// Rebound marks a declaration whose name is also bound to something else.
+	Rebound bool `json:"rebound,omitempty"`
 }
 
 type ImportRecord struct {
@@ -100,6 +105,45 @@ type CallSite struct {
 	Line              int    `json:"line"`
 	Col               int    `json:"col"`
 	Hint              string `json:"hint,omitempty"`
+	// Binding records what the called name is bound to at the call site. It is
+	// the evidence a resolver needs before it may confirm an edge.
+	Binding          CallBinding    `json:"binding,omitempty"`
+	Resolution       CallResolution `json:"resolution,omitempty"`
+	ResolutionReason string         `json:"resolution_reason,omitempty"`
+}
+
+type CallBinding string
+
+const (
+	BindingUnknown       CallBinding = ""
+	BindingDirect        CallBinding = "direct"         // A declaration or import, named in Hint.
+	BindingSelf          CallBinding = "self"           // The receiver is the enclosing method's own.
+	BindingSuper         CallBinding = "super"          // Python super() in the class named in Hint.
+	BindingInstance      CallBinding = "instance"       // A value constructed by the class named in Hint.
+	BindingPackage       CallBinding = "package"        // A member of the Go package path in Hint.
+	BindingTyped         CallBinding = "typed"          // Go type checking identified the method in Hint.
+	BindingInterface     CallBinding = "interface"      // A Go interface method; the target is dynamic.
+	BindingValue         CallBinding = "value"          // A receiver whose type is not known.
+	BindingFunctionValue CallBinding = "function_value" // A variable or expression holding a function.
+	BindingAmbiguous     CallBinding = "ambiguous"      // The name is bound more than once.
+	BindingUnbound       CallBinding = "unbound"        // Not bound in the file.
+	BindingBuiltin       CallBinding = "builtin"        // A predeclared Go identifier.
+)
+
+type CallResolution string
+
+const (
+	CallResolved   CallResolution = "resolved"
+	CallUnresolved CallResolution = "unresolved"
+	CallExternal   CallResolution = "external"
+	CallBuiltin    CallResolution = "builtin"
+)
+
+// CallOutcome says what became of a call site. Every call site gets one, so a
+// call that could not be linked stays visible.
+type CallOutcome struct {
+	Resolution CallResolution
+	Reason     string
 }
 
 type ParseResult struct {
@@ -142,7 +186,9 @@ type Edge struct {
 type Resolution struct {
 	Edges           []Edge
 	ImportFiles     map[int64]int64
+	Calls           map[int64]CallOutcome
 	UnresolvedCalls int
+	ExternalCalls   int
 	TotalCalls      int
 }
 
@@ -183,6 +229,7 @@ type IndexSummary struct {
 	ConfirmedEdges  int       `json:"confirmed_edges"`
 	UncertainEdges  int       `json:"uncertain_edges"`
 	UnresolvedCalls int       `json:"unresolved_calls"`
+	ExternalCalls   int       `json:"external_calls"`
 	DurationMS      int64     `json:"duration_ms"`
 }
 

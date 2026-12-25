@@ -228,6 +228,7 @@ func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.Index
 		}
 		summary.Edges = len(resolution.Edges)
 		summary.UnresolvedCalls = resolution.UnresolvedCalls
+		summary.ExternalCalls = resolution.ExternalCalls
 		for _, e := range resolution.Edges {
 			if e.Confidence == domain.ConfidenceConfirmed {
 				summary.ConfirmedEdges++
@@ -256,6 +257,18 @@ func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.Index
 				summary.ConfirmedEdges++
 			} else {
 				summary.UncertainEdges++
+			}
+		}
+		calls, err := s.store.CallSitesByRepo(ctx, repo.ID)
+		if err != nil {
+			return fail(err)
+		}
+		for _, c := range calls {
+			switch c.Resolution {
+			case domain.CallUnresolved:
+				summary.UnresolvedCalls++
+			case domain.CallExternal:
+				summary.ExternalCalls++
 			}
 		}
 	}

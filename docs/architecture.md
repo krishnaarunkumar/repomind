@@ -54,20 +54,50 @@ Packages:
 
 ## Resolver rules
 
-Go:
+An edge is `confirmed` only when the analyzer recorded what the called name is bound to and exactly
+one declaration fits. A matching name is never enough. Every call site is stored with an outcome:
+`resolved`, `unresolved`, `external` or `builtin`, and a reason.
 
-- Imports are matched by module path from `go.mod`; local aliases, dot imports, same-package
-  declarations, receiver type hints, and same-type methods are resolved.
-- A unique same-package name match is `uncertain`; ambiguous matches stay unresolved.
+| Binding at the call site | Outcome |
+| --- | --- |
+| A single declaration or import | Confirmed |
+| The enclosing method's own receiver | Confirmed on the declaring type |
+| A Go method identified by `go/types` | Confirmed |
+| A Python local assigned once from a known class | Confirmed on that class |
+| `super()` or an inherited Python method | Confirmed when every base involved is known |
+| A receiver of unknown type | Uncertain if one method in the repository has that name, else unresolved |
+| A Go interface method | Uncertain or unresolved; the target is dynamic |
+| A parameter or variable holding a function | Unresolved |
+| A name bound more than once | Uncertain or unresolved |
+
+Go: the parser's file scopes detect shadowed functions, receivers and import names. A type in call
+position is a conversion, not a call. Names declared more than once (build tags) stay unresolved.
 
 Python:
 
-- Modules are named from repository-relative paths (`pkg/app.py` -> `pkg.app`; package
-  `__init__.py` maps to the package).
-- Same-module symbols, `from` imports, aliases, star imports, class scopes, and unique method name
-  matches are resolved. A unique module suffix match supports imports such as
-  `from helpers import normalize` when exactly one module ends with `helpers`.
-- Builtins are ignored. Dynamic dispatch (`getattr`, unknown decorators) is not guessed.
+- Calls through `self` become uncertain when a subclass overrides the method, or when the class
+  assigns an attribute with the same name. Known overrides are linked as uncertain too.
+- A class or function whose name is rebound, such as a C-accelerated replacement, is uncertain.
+- Relative imports are certain. An absolute import is certain when the module is at the repository
+  root, under `src/`, or beside a script outside any package. Any other unique suffix match is
+  uncertain, and standard library names never match a nested local module.
+
+### Measured accuracy
+
+Measured on 2026-12-26 at Milestone 0, for `confirmed` call edges:
+
+| Code | Method | Before | After |
+| --- | --- | --- | --- |
+| gin v1.10.1 (Go) | Every edge compared with the Go type checker | 1491/1525 (97.8%) | 1496/1496 |
+| RepoMind (Go) | Every edge compared with the Go type checker | 294/324 (90.7%) | 294/294 |
+| CPython 3.14 asyncio | 200 random edges read by hand | not measured | 196/200, then the cause was fixed |
+
+After the asyncio fix, the four wrong edges were no longer confirmed, and 60 newly sampled edges from
+the riskier categories were all correct. One edge in a file excluded by build tags could not be compared.
+
+Precision is not completeness. In gin, 54% of the calls the type checker resolves to local functions
+are confirmed; most of the others are reported as uncertain. Files are type-checked one at a time, so
+receivers typed in another file are usually unknown.
 
 ## Impact and graph
 

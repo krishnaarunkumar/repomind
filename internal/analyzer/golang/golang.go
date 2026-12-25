@@ -115,31 +115,43 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 	}
 	_, _ = typeConf.Check(pkgPath, fset, []*ast.File{file}, info)
 
-	for _, decl := range file.Decls {
-		fd, ok := decl.(*ast.FuncDecl)
-		if !ok || fd.Body == nil {
-			continue
-		}
-		enclosing := funcQNs[fd]
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			if err := ctx.Err(); err != nil {
+	binder := newBinder(file, info)
+	record := func(root ast.Node, enclosing string, receiver *ast.Object) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			if ctx.Err() != nil {
 				return false
 			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			callee, local := calleeName(call.Fun)
+			callee, binding, hint := binder.classify(call.Fun, receiver)
 			if callee == "" {
 				return true
 			}
 			pos := fset.Position(call.Pos())
 			result.Calls = append(result.Calls, domain.CallSite{
-				EnclosingQN: enclosing, Callee: callee, Local: local,
-				Line: pos.Line, Col: pos.Column, Hint: typeHint(info, call.Fun),
+				EnclosingQN: enclosing, Callee: callee, Local: !strings.Contains(callee, "."),
+				Line: pos.Line, Col: pos.Column, Hint: hint, Binding: binding,
 			})
 			return true
 		})
+	}
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Body != nil {
+				record(d.Body, funcQNs[d], receiverObject(d.Recv))
+			}
+		case *ast.GenDecl:
+			// Package-level initialisers run without an enclosing function.
+			if d.Tok == token.VAR {
+				record(d, "", nil)
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -201,19 +213,6 @@ func unwrapExpr(expr ast.Expr) ast.Expr {
 	}
 }
 
-func calleeName(expr ast.Expr) (string, bool) {
-	expr = unwrapExpr(expr)
-	switch f := expr.(type) {
-	case *ast.Ident:
-		return f.Name, true
-	case *ast.SelectorExpr:
-		if base, ok := dottedName(f); ok {
-			return base, false
-		}
-	}
-	return "", false
-}
-
 func dottedName(expr ast.Expr) (string, bool) {
 	expr = unwrapExpr(expr)
 	switch e := expr.(type) {
@@ -227,33 +226,6 @@ func dottedName(expr ast.Expr) (string, bool) {
 		return base + "." + e.Sel.Name, true
 	}
 	return "", false
-}
-
-func typeHint(info *types.Info, expr ast.Expr) string {
-	expr = unwrapExpr(expr)
-	switch f := expr.(type) {
-	case *ast.Ident:
-		if fn, ok := info.Uses[f].(*types.Func); ok {
-			return objectQN(fn)
-		}
-	case *ast.SelectorExpr:
-		if sel, ok := info.Selections[f]; ok {
-			if fn, ok := sel.Obj().(*types.Func); ok {
-				recv := sel.Recv()
-				if ptr, ok := recv.(*types.Pointer); ok {
-					recv = ptr.Elem()
-				}
-				if named, ok := recv.(*types.Named); ok && named.Obj().Pkg() != nil {
-					return named.Obj().Pkg().Path() + "." + named.Obj().Name() + "." + fn.Name()
-				}
-				return objectQN(fn)
-			}
-		}
-		if fn, ok := info.Uses[f.Sel].(*types.Func); ok {
-			return objectQN(fn)
-		}
-	}
-	return ""
 }
 
 func objectQN(fn *types.Func) string {

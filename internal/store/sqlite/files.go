@@ -3,7 +3,9 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -99,10 +101,11 @@ func (s *Store) SaveFileAnalysis(ctx context.Context, repoID int64, meta domain.
 		ordinal := ordinals[identity]
 		ordinals[identity]++
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO symbols(repo_id, file_id, kind, name, qualified_name, ordinal, parent_qualified_name, start_line, end_line, signature, doc)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO symbols(repo_id, file_id, kind, name, qualified_name, ordinal, parent_qualified_name, start_line, end_line, signature, doc, bases, assigned_attributes, rebound)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			RETURNING id`,
-			repoID, fileID, sym.Kind, sym.Name, sym.QualifiedName, ordinal, sym.ParentQualifiedName, sym.StartLine, sym.EndLine, sym.Signature, sym.Doc).Scan(&ids[i])
+			repoID, fileID, sym.Kind, sym.Name, sym.QualifiedName, ordinal, sym.ParentQualifiedName, sym.StartLine, sym.EndLine, sym.Signature, sym.Doc,
+			encodeList(sym.Bases), encodeList(sym.AssignedAttributes), boolInt(sym.Rebound)).Scan(&ids[i])
 		if err != nil {
 			return 0, err
 		}
@@ -138,17 +141,19 @@ func (s *Store) SaveFileAnalysis(ctx context.Context, repoID int64, meta domain.
 		}
 	}
 	for _, call := range result.Calls {
-		if call.EnclosingQN == "" {
-			continue
-		}
-		enclosingID, ok := enclosingDeclaration(declared[call.EnclosingQN], call.Line)
-		if !ok {
-			continue
+		// Calls at file scope have no enclosing symbol but are still kept.
+		var enclosing any
+		if call.EnclosingQN != "" {
+			id, ok := enclosingDeclaration(declared[call.EnclosingQN], call.Line)
+			if !ok {
+				return 0, fmt.Errorf("call at %s:%d names unknown enclosing symbol %q", meta.RelPath, call.Line, call.EnclosingQN)
+			}
+			enclosing = id
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO call_sites(repo_id, file_id, enclosing_symbol_id, callee, local, line, col, hint)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
-			repoID, fileID, enclosingID, call.Callee, boolInt(call.Local), call.Line, call.Col, call.Hint); err != nil {
+			INSERT INTO call_sites(repo_id, file_id, enclosing_symbol_id, callee, local, line, col, hint, binding)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			repoID, fileID, enclosing, call.Callee, boolInt(call.Local), call.Line, call.Col, call.Hint, call.Binding); err != nil {
 			return 0, err
 		}
 	}
@@ -178,6 +183,14 @@ func enclosingDeclaration(candidates []declaration, line int) (int64, bool) {
 		}
 	}
 	return best.id, true
+}
+
+func encodeList(items []string) string {
+	if len(items) == 0 {
+		return "[]"
+	}
+	raw, _ := json.Marshal(items) // A string slice always marshals.
+	return string(raw)
 }
 
 func boolInt(v bool) int {
@@ -214,7 +227,7 @@ func (s *Store) SymbolsByRepo(ctx context.Context, repoID int64) ([]domain.Symbo
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
-		  s.signature, s.doc, f.rel_path, f.language
+		  s.signature, s.doc, f.rel_path, f.language, s.bases, s.assigned_attributes, s.rebound
 		FROM symbols s
 		JOIN files f ON f.id = s.file_id
 		LEFT JOIN symbols p ON p.id = s.parent_symbol_id
@@ -227,14 +240,17 @@ func (s *Store) SymbolsByRepo(ctx context.Context, repoID int64) ([]domain.Symbo
 	out := make([]domain.Symbol, 0)
 	for rows.Next() {
 		var sym domain.Symbol
-		var kind string
+		var kind, bases, assigned string
 		var parentID sql.NullInt64
 		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
-			&sym.Signature, &sym.Doc, &sym.File, &sym.Language); err != nil {
+			&sym.Signature, &sym.Doc, &sym.File, &sym.Language, &bases, &assigned, &sym.Rebound); err != nil {
 			return nil, err
 		}
 		sym.Kind = domain.SymbolKind(kind)
+		if err := errors.Join(json.Unmarshal([]byte(bases), &sym.Bases), json.Unmarshal([]byte(assigned), &sym.AssignedAttributes)); err != nil {
+			return nil, fmt.Errorf("decode class evidence for %s: %w", sym.QualifiedName, err)
+		}
 		if parentID.Valid {
 			v := parentID.Int64
 			sym.ParentSymbolID = &v
@@ -273,7 +289,7 @@ func (s *Store) ImportsByRepo(ctx context.Context, repoID int64) ([]domain.Impor
 func (s *Store) CallSitesByRepo(ctx context.Context, repoID int64) ([]domain.CallSite, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT c.id, c.repo_id, c.file_id, c.enclosing_symbol_id, COALESCE(s.qualified_name, ''),
-		  c.callee, c.local, c.line, c.col, c.hint
+		  c.callee, c.local, c.line, c.col, c.hint, c.binding, c.resolution, c.resolution_reason
 		FROM call_sites c
 		LEFT JOIN symbols s ON s.id = c.enclosing_symbol_id
 		WHERE c.repo_id = ?
@@ -288,7 +304,8 @@ func (s *Store) CallSitesByRepo(ctx context.Context, repoID int64) ([]domain.Cal
 		var enclosing sql.NullInt64
 		var local int
 		if err := rows.Scan(&c.ID, &c.RepoID, &c.FileID, &enclosing, &c.EnclosingQN,
-			&c.Callee, &local, &c.Line, &c.Col, &c.Hint); err != nil {
+			&c.Callee, &local, &c.Line, &c.Col, &c.Hint,
+			&c.Binding, &c.Resolution, &c.ResolutionReason); err != nil {
 			return nil, err
 		}
 		if enclosing.Valid {
@@ -306,9 +323,10 @@ func (s *Store) EdgesByRepo(ctx context.Context, repoID int64) ([]domain.Edge, e
 		SELECT e.id, e.repo_id, e.src_symbol_id, e.src_file_id, e.dst_symbol_id, e.dst_external,
 		  e.kind, e.confidence, e.reason, e.file_id, e.line, e.col,
 		  COALESCE(ss.qualified_name, ''), COALESCE(ds.qualified_name, ''),
-		  COALESCE(sf.rel_path, ''), COALESCE(df.rel_path, ''),
+		  COALESCE(sf.rel_path, cf.rel_path), COALESCE(df.rel_path, ''),
 		  COALESCE(ss.start_line, 0), COALESCE(ds.start_line, 0)
 		FROM edges e
+		JOIN files cf ON cf.id = e.file_id
 		LEFT JOIN symbols ss ON ss.id = e.src_symbol_id
 		LEFT JOIN symbols ds ON ds.id = e.dst_symbol_id
 		LEFT JOIN files sf ON sf.id = ss.file_id
@@ -390,6 +408,16 @@ func (s *Store) SaveResolution(ctx context.Context, repoID int64, res domain.Res
 			srcFileID = e.FileID
 		}
 		if _, err := stmt.ExecContext(ctx, repoID, src, srcFileID, dst, dstExt, e.Kind, e.Confidence, e.Reason, e.FileID, e.Line, e.Col); err != nil {
+			return err
+		}
+	}
+	outcome, err := tx.PrepareContext(ctx, `UPDATE call_sites SET resolution = ?, resolution_reason = ? WHERE id = ? AND repo_id = ?`)
+	if err != nil {
+		return err
+	}
+	defer outcome.Close()
+	for callID, o := range res.Calls {
+		if _, err := outcome.ExecContext(ctx, o.Resolution, o.Reason, callID, repoID); err != nil {
 			return err
 		}
 	}

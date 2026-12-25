@@ -224,6 +224,9 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 	if noop.Edges != summary.Edges {
 		t.Fatalf("noop run should preserve edges: before=%d after=%d", summary.Edges, noop.Edges)
 	}
+	if noop.UnresolvedCalls != summary.UnresolvedCalls || noop.ExternalCalls != summary.ExternalCalls {
+		t.Fatalf("noop run should report the same call outcomes: before=%+v after=%+v", summary, noop)
+	}
 
 	// Editing one file re-parses only that file.
 	writeFile(t, dir, "pkg/lib/extra.go", `package lib

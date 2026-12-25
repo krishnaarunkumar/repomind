@@ -69,11 +69,11 @@ directories (`vendor`, `node_modules`, `venv`, `dist`, `build`, `coverage`) are 
 
 Every edge carries a `confidence` label, a `reason`, and a source `file:line`:
 
-- `confirmed` — resolved to exactly one local symbol through scope, import, alias, receiver/class,
-  or type information.
-- `uncertain` — one plausible name match exists but static evidence is incomplete; shown as a
-  dashed amber edge and excluded from confirmed impact results.
-- Unresolved calls are counted and left unlinked rather than guessed.
+- `confirmed` — the called name's binding is known and exactly one local symbol fits.
+- `uncertain` — a plausible match without that proof, such as a unique method name on a receiver of
+  unknown type, or a method that a subclass overrides. Shown as a dashed amber edge and excluded from
+  confirmed impact results.
+- Calls that cannot be linked are stored with a reason rather than guessed.
 
 Impact analysis lists direct callers, transitive callers (shortest path per symbol), and uncertain
 paths separately. Traversal is deterministic and bounded.
