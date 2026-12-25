@@ -432,7 +432,23 @@ func (s *Server) getImpact(c *gin.Context) {
 	if !ok {
 		return
 	}
-	report, err := g.Impact(c.Request.Context(), symbolID, direction, depth, 1000)
+	calls, err := s.store.CallSitesByRepo(c.Request.Context(), repoID)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "internal_error", "could not load call sites", nil)
+		return
+	}
+	files, err := s.store.ListFiles(c.Request.Context(), repoID)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "internal_error", "could not load files", nil)
+		return
+	}
+	unparsed := 0
+	for _, f := range files {
+		if f.ParseStatus == "error" {
+			unparsed++
+		}
+	}
+	report, err := g.WithCallSites(calls, unparsed).Impact(c.Request.Context(), symbolID, direction, depth, 1000)
 	if errors.Is(err, graph.ErrSymbolNotFound) {
 		fail(c, http.StatusNotFound, "not_found", "symbol not found in this repository", nil)
 		return

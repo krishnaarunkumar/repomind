@@ -289,8 +289,9 @@ func (s *Store) ImportsByRepo(ctx context.Context, repoID int64) ([]domain.Impor
 func (s *Store) CallSitesByRepo(ctx context.Context, repoID int64) ([]domain.CallSite, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT c.id, c.repo_id, c.file_id, c.enclosing_symbol_id, COALESCE(s.qualified_name, ''),
-		  c.callee, c.local, c.line, c.col, c.hint, c.binding, c.resolution, c.resolution_reason
+		  c.callee, c.local, c.line, c.col, c.hint, c.binding, c.resolution, c.resolution_reason, f.rel_path, f.language
 		FROM call_sites c
+		JOIN files f ON f.id = c.file_id
 		LEFT JOIN symbols s ON s.id = c.enclosing_symbol_id
 		WHERE c.repo_id = ?
 		ORDER BY c.file_id, c.line, c.col, c.id`, repoID)
@@ -305,7 +306,7 @@ func (s *Store) CallSitesByRepo(ctx context.Context, repoID int64) ([]domain.Cal
 		var local int
 		if err := rows.Scan(&c.ID, &c.RepoID, &c.FileID, &enclosing, &c.EnclosingQN,
 			&c.Callee, &local, &c.Line, &c.Col, &c.Hint,
-			&c.Binding, &c.Resolution, &c.ResolutionReason); err != nil {
+			&c.Binding, &c.Resolution, &c.ResolutionReason, &c.File, &c.Language); err != nil {
 			return nil, err
 		}
 		if enclosing.Valid {

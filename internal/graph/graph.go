@@ -22,6 +22,10 @@ type Graph struct {
 	symbols map[int64]domain.Symbol
 	out     map[int64][]domain.Edge
 	in      map[int64][]domain.Edge
+
+	fileScope     map[int64][]domain.Edge
+	unresolved    []domain.CallSite
+	unparsedFiles int
 }
 
 func Build(symbols []domain.Symbol, edges []domain.Edge) *Graph {
@@ -29,6 +33,8 @@ func Build(symbols []domain.Symbol, edges []domain.Edge) *Graph {
 		symbols: make(map[int64]domain.Symbol, len(symbols)),
 		out:     make(map[int64][]domain.Edge),
 		in:      make(map[int64][]domain.Edge),
+
+		fileScope: make(map[int64][]domain.Edge),
 	}
 	for _, s := range symbols {
 		// Resolver evidence is internal and not part of graph responses.
@@ -36,7 +42,11 @@ func Build(symbols []domain.Symbol, edges []domain.Edge) *Graph {
 		g.symbols[s.ID] = s
 	}
 	for _, e := range edges {
-		if e.Kind != domain.RelationCalls || e.SrcSymbolID == nil || e.DstSymbolID == nil {
+		if e.Kind != domain.RelationCalls || e.DstSymbolID == nil {
+			continue
+		}
+		if e.SrcSymbolID == nil {
+			g.fileScope[*e.DstSymbolID] = append(g.fileScope[*e.DstSymbolID], e)
 			continue
 		}
 		g.out[*e.SrcSymbolID] = append(g.out[*e.SrcSymbolID], e)
@@ -188,6 +198,7 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 		}
 		report.UncertainPaths = append(report.UncertainPaths, g.impactItem(id, targetID, all, domain.ConfidenceUncertain, reason))
 	}
+	g.addCallSites(&report, append([]int64{targetID}, confirmed.order...))
 	report.ScannedNodes = len(report.Direct) + len(report.Transitive) + len(report.UncertainPaths)
 	return report, nil
 }

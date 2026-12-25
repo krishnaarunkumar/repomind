@@ -627,7 +627,7 @@ components:
           type: string
     ImpactReport:
       type: object
-      required: [target, direction, max_depth, direct, transitive, uncertain_paths, truncated, scanned_nodes]
+      required: [target, direction, max_depth, direct, transitive, uncertain_paths, truncated, scanned_nodes, outcome, file_scope_callers, unresolved_calls, unresolved_total, limitations]
       properties:
         target:
           $ref: "#/components/schemas/ImpactPathNode"
@@ -652,6 +652,50 @@ components:
           type: boolean
         scanned_nodes:
           type: integer
+        outcome:
+          type: string
+          enum: [found, possible, none_found]
+          description: none_found means nothing was detected, not that a change is safe.
+        file_scope_callers:
+          type: array
+          description: Calls that run when a file is loaded, outside any symbol.
+          items:
+            $ref: "#/components/schemas/ImpactCallSite"
+        unresolved_calls:
+          type: array
+          maxItems: 100
+          description: >-
+            Downstream, unresolved calls that share a name with the target or a confirmed result.
+            Upstream, unresolved calls made by them.
+          items:
+            $ref: "#/components/schemas/ImpactCallSite"
+        unresolved_total:
+          type: integer
+        limitations:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    ImpactCallSite:
+      type: object
+      required: [file, line, col, callee, reason]
+      properties:
+        file:
+          type: string
+        line:
+          type: integer
+        col:
+          type: integer
+        callee:
+          type: string
+        caller:
+          $ref: "#/components/schemas/ImpactPathNode"
+        may_call:
+          $ref: "#/components/schemas/ImpactPathNode"
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        reason:
+          type: string
     SearchResult:
       type: object
       required: [symbol, score, match_reason, snippet]

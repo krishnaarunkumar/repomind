@@ -218,6 +218,9 @@ func TestAPIRoutes(t *testing.T) {
 	if code := doJSON(t, http.MethodGet, fmt.Sprintf("%s/api/v1/repos/%d/impact?symbol_id=%d&direction=downstream", ts.URL, repo.ID, helperSym.ID), nil, &impact); code != http.StatusOK || len(impact.Direct) == 0 {
 		t.Fatalf("impact: code=%d body=%+v", code, impact)
 	}
+	if impact.Outcome != domain.ImpactFound || len(impact.Limitations) == 0 || impact.UnresolvedCalls == nil || impact.FileScopeCallers == nil {
+		t.Fatalf("impact response is missing its completeness fields: %+v", impact)
+	}
 	if code := doJSON(t, http.MethodGet, fmt.Sprintf("%s/api/v1/repos/%d/impact", ts.URL, repo.ID), nil, &errEnv); code != http.StatusBadRequest || errEnv.Error.Code != "missing_symbol_id" {
 		t.Fatalf("impact missing symbol: code=%d body=%+v", code, errEnv)
 	}

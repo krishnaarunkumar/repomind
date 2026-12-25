@@ -98,6 +98,8 @@ type CallSite struct {
 	ID                int64  `json:"id,omitempty"`
 	RepoID            int64  `json:"repo_id,omitempty"`
 	FileID            int64  `json:"file_id,omitempty"`
+	File              string `json:"file,omitempty"`
+	Language          string `json:"language,omitempty"`
 	EnclosingSymbolID *int64 `json:"enclosing_symbol_id,omitempty"`
 	EnclosingQN       string `json:"enclosing_qn,omitempty"`
 	Callee            string `json:"callee"`
@@ -267,6 +269,29 @@ type ImpactItem struct {
 	Reason     string           `json:"reason,omitempty"`
 }
 
+// ImpactOutcome summarises a report. An empty result is ImpactNoneFound, never
+// a claim that a change is safe.
+type ImpactOutcome string
+
+const (
+	ImpactFound     ImpactOutcome = "found"
+	ImpactPossible  ImpactOutcome = "possible"
+	ImpactNoneFound ImpactOutcome = "none_found"
+)
+
+// ImpactCallSite is a call relevant to a report that is not a link between two
+// known symbols. Caller is nil for code at file scope.
+type ImpactCallSite struct {
+	File       string          `json:"file"`
+	Line       int             `json:"line"`
+	Col        int             `json:"col"`
+	Callee     string          `json:"callee"`
+	Caller     *ImpactPathNode `json:"caller,omitempty"`
+	MayCall    *ImpactPathNode `json:"may_call,omitempty"`
+	Confidence Confidence      `json:"confidence,omitempty"`
+	Reason     string          `json:"reason"`
+}
+
 type ImpactReport struct {
 	Target         ImpactPathNode `json:"target"`
 	Direction      string         `json:"direction"`
@@ -276,6 +301,14 @@ type ImpactReport struct {
 	UncertainPaths []ImpactItem   `json:"uncertain_paths"`
 	Truncated      bool           `json:"truncated"`
 	ScannedNodes   int            `json:"scanned_nodes"`
+	Outcome        ImpactOutcome  `json:"outcome"`
+	// FileScopeCallers run when a file is loaded and have no enclosing symbol.
+	FileScopeCallers []ImpactCallSite `json:"file_scope_callers"`
+	// UnresolvedCalls share a name with the target or a confirmed result
+	// (downstream), or are made by one of them (upstream).
+	UnresolvedCalls []ImpactCallSite `json:"unresolved_calls"`
+	UnresolvedTotal int              `json:"unresolved_total"`
+	Limitations     []string         `json:"limitations"`
 }
 
 type SearchResult struct {

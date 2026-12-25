@@ -105,6 +105,10 @@ receivers typed in another file are usually unknown.
 - `upstream` follows callee edges ("what does this symbol depend on").
 - Confirmed traversal uses only `confirmed` call edges; uncertain-only paths are computed
   separately and reported in `uncertain_paths`.
+- Every report has an `outcome` (`found`, `possible` or `none_found`) and `limitations`. An empty
+  result is never presented as proof that a change is safe.
+- `unresolved_calls` lists calls that share a name with the target or a confirmed result but could
+  not be linked. `file_scope_callers` lists calls made while a file loads.
 - Shortest paths are deterministic; neighbor ordering breaks ties by file, line, and symbol ID.
 - Traversal is capped by depth (max 12) and scanned nodes, with a `truncated` flag.
 
