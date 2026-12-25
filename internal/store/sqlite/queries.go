@@ -29,7 +29,7 @@ func scanSymbolRows(rows *sql.Rows) (domain.Symbol, error) {
 	var sym domain.Symbol
 	var kind string
 	var parentID sql.NullInt64
-	err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+	err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 		&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 		&sym.Signature, &sym.Doc, &sym.File, &sym.Language)
 	if err != nil {
@@ -45,7 +45,7 @@ func scanSymbolRows(rows *sql.Rows) (domain.Symbol, error) {
 
 func (s *Store) SearchFTS(ctx context.Context, repoID int64, match string, limit int) ([]domain.SearchResult, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language,
 		  bm25(symbols_fts, 0.0, 8.0) AS rank
@@ -66,7 +66,7 @@ func (s *Store) SearchFTS(ctx context.Context, repoID int64, match string, limit
 		var kind string
 		var parentID sql.NullInt64
 		var rank float64
-		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 			&sym.Signature, &sym.Doc, &sym.File, &sym.Language, &rank); err != nil {
 			return nil, err
@@ -86,7 +86,7 @@ func (s *Store) SearchLike(ctx context.Context, repoID int64, query string, limi
 	pattern := "%" + escapeLike(lower) + "%"
 	prefix := escapeLike(lower) + "%"
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language
 		FROM symbols s
@@ -127,7 +127,7 @@ func (s *Store) SearchLike(ctx context.Context, repoID int64, query string, limi
 
 func (s *Store) Callers(ctx context.Context, symbolID int64) ([]domain.RelatedSymbol, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language, e.confidence, e.reason, e.line
 		FROM edges e
@@ -146,7 +146,7 @@ func (s *Store) Callers(ctx context.Context, symbolID int64) ([]domain.RelatedSy
 		var kind, conf, reason string
 		var parentID sql.NullInt64
 		var callLine int
-		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 			&sym.Signature, &sym.Doc, &sym.File, &sym.Language, &conf, &reason, &callLine); err != nil {
 			return nil, err
@@ -163,7 +163,7 @@ func (s *Store) Callers(ctx context.Context, symbolID int64) ([]domain.RelatedSy
 
 func (s *Store) Callees(ctx context.Context, symbolID int64) ([]domain.RelatedSymbol, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language, e.confidence, e.reason, e.line, cf.rel_path
 		FROM edges e
@@ -183,7 +183,7 @@ func (s *Store) Callees(ctx context.Context, symbolID int64) ([]domain.RelatedSy
 		var kind, conf, reason, callFile string
 		var parentID sql.NullInt64
 		var callLine int
-		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 			&sym.Signature, &sym.Doc, &sym.File, &sym.Language, &conf, &reason, &callLine, &callFile); err != nil {
 			return nil, err

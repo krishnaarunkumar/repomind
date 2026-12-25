@@ -88,41 +88,45 @@ func (s *Store) SaveFileAnalysis(ctx context.Context, repoID int64, meta domain.
 		}
 		return symbols[i].QualifiedName < symbols[j].QualifiedName
 	})
-	qnToID := make(map[string]int64, len(symbols))
-	for _, sym := range symbols {
-		insert := sym
-		insert.RepoID = repoID
-		insert.FileID = fileID
-		if insert.Kind == "" {
-			insert.Kind = domain.KindFunction
+	declared := make(map[string][]declaration, len(symbols))
+	ordinals := make(map[string]int, len(symbols))
+	ids := make([]int64, len(symbols))
+	for i, sym := range symbols {
+		if sym.Kind == "" {
+			sym.Kind = domain.KindFunction
 		}
-		var id int64
+		identity := string(sym.Kind) + "\x00" + sym.QualifiedName
+		ordinal := ordinals[identity]
+		ordinals[identity]++
 		err := tx.QueryRowContext(ctx, `
-			INSERT INTO symbols(repo_id, file_id, kind, name, qualified_name, parent_qualified_name, start_line, end_line, signature, doc)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO symbols(repo_id, file_id, kind, name, qualified_name, ordinal, parent_qualified_name, start_line, end_line, signature, doc)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			RETURNING id`,
-			repoID, fileID, insert.Kind, insert.Name, insert.QualifiedName, insert.ParentQualifiedName, insert.StartLine, insert.EndLine, insert.Signature, insert.Doc).Scan(&id)
+			repoID, fileID, sym.Kind, sym.Name, sym.QualifiedName, ordinal, sym.ParentQualifiedName, sym.StartLine, sym.EndLine, sym.Signature, sym.Doc).Scan(&ids[i])
 		if err != nil {
 			return 0, err
 		}
-		qnToID[insert.QualifiedName] = id
+		declared[sym.QualifiedName] = append(declared[sym.QualifiedName], declaration{id: ids[i], start: sym.StartLine, end: sym.EndLine})
 	}
-	for _, sym := range symbols {
+	for i, sym := range symbols {
 		if sym.ParentQualifiedName == "" {
 			continue
 		}
-		parentID, ok := qnToID[sym.ParentQualifiedName]
+		parentID, ok := enclosingDeclaration(declared[sym.ParentQualifiedName], sym.StartLine)
 		if !ok {
 			err := tx.QueryRowContext(ctx, `
 				SELECT id FROM symbols
 				WHERE repo_id = ? AND qualified_name = ? AND kind IN (?, ?)
 				ORDER BY id LIMIT 1`,
 				repoID, sym.ParentQualifiedName, domain.KindType, domain.KindClass).Scan(&parentID)
-			if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
+			if err != nil {
+				return 0, err
+			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE symbols SET parent_symbol_id = ? WHERE id = ?`, parentID, qnToID[sym.QualifiedName]); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE symbols SET parent_symbol_id = ? WHERE id = ?`, parentID, ids[i]); err != nil {
 			return 0, err
 		}
 	}
@@ -137,7 +141,7 @@ func (s *Store) SaveFileAnalysis(ctx context.Context, repoID int64, meta domain.
 		if call.EnclosingQN == "" {
 			continue
 		}
-		enclosingID, ok := qnToID[call.EnclosingQN]
+		enclosingID, ok := enclosingDeclaration(declared[call.EnclosingQN], call.Line)
 		if !ok {
 			continue
 		}
@@ -149,6 +153,31 @@ func (s *Store) SaveFileAnalysis(ctx context.Context, repoID int64, meta domain.
 		}
 	}
 	return fileID, tx.Commit()
+}
+
+type declaration struct {
+	id         int64
+	start, end int
+}
+
+// enclosingDeclaration picks the declaration whose lines contain line. The
+// innermost match wins; the first declaration is used when none contains it,
+// as happens for Go methods, which sit outside their receiver type.
+func enclosingDeclaration(candidates []declaration, line int) (int64, bool) {
+	if len(candidates) == 0 {
+		return 0, false
+	}
+	best := candidates[0]
+	found := false
+	for _, c := range candidates {
+		if line < c.start || line > c.end {
+			continue
+		}
+		if !found || c.end-c.start < best.end-best.start {
+			best, found = c, true
+		}
+	}
+	return best.id, true
 }
 
 func boolInt(v bool) int {
@@ -183,7 +212,7 @@ func (s *Store) LinkParents(ctx context.Context, repoID int64) error {
 
 func (s *Store) SymbolsByRepo(ctx context.Context, repoID int64) ([]domain.Symbol, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language
 		FROM symbols s
@@ -200,7 +229,7 @@ func (s *Store) SymbolsByRepo(ctx context.Context, repoID int64) ([]domain.Symbo
 		var sym domain.Symbol
 		var kind string
 		var parentID sql.NullInt64
-		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 			&sym.Signature, &sym.Doc, &sym.File, &sym.Language); err != nil {
 			return nil, err
@@ -381,14 +410,14 @@ func (s *Store) GetSymbol(ctx context.Context, symbolID int64) (domain.Symbol, e
 	var kind string
 	var parentID sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language
 		FROM symbols s
 		JOIN files f ON f.id = s.file_id
 		LEFT JOIN symbols p ON p.id = s.parent_symbol_id
 		WHERE s.id = ?`, symbolID).Scan(
-		&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName,
+		&sym.ID, &sym.RepoID, &sym.FileID, &kind, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 		&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 		&sym.Signature, &sym.Doc, &sym.File, &sym.Language)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -422,7 +451,7 @@ func (s *Store) SymbolPage(ctx context.Context, repoID int64, kind, query string
 	}
 	clause := strings.Join(where, " AND ")
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name,
+		SELECT s.id, s.repo_id, s.file_id, s.kind, s.name, s.qualified_name, s.ordinal,
 		  COALESCE(p.qualified_name, ''), s.parent_symbol_id, s.start_line, s.end_line,
 		  s.signature, s.doc, f.rel_path, f.language
 		FROM symbols s JOIN files f ON f.id = s.file_id
@@ -437,7 +466,7 @@ func (s *Store) SymbolPage(ctx context.Context, repoID int64, kind, query string
 		var sym domain.Symbol
 		var k string
 		var parentID sql.NullInt64
-		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &k, &sym.Name, &sym.QualifiedName,
+		if err := rows.Scan(&sym.ID, &sym.RepoID, &sym.FileID, &k, &sym.Name, &sym.QualifiedName, &sym.Ordinal,
 			&sym.ParentQualifiedName, &parentID, &sym.StartLine, &sym.EndLine,
 			&sym.Signature, &sym.Doc, &sym.File, &sym.Language); err != nil {
 			return nil, "", 0, err

@@ -397,6 +397,9 @@ components:
           type: string
         qualified_name:
           type: string
+        ordinal:
+          type: integer
+          description: Distinguishes repeated declarations of one qualified name within a file.
         parent_qualified_name:
           type: string
         parent_symbol_id:

@@ -67,6 +67,7 @@ type Symbol struct {
 	Kind                SymbolKind `json:"kind"`
 	Name                string     `json:"name"`
 	QualifiedName       string     `json:"qualified_name"`
+	Ordinal             int        `json:"ordinal"`
 	ParentQualifiedName string     `json:"parent_qualified_name,omitempty"`
 	ParentSymbolID      *int64     `json:"parent_symbol_id,omitempty"`
 	StartLine           int        `json:"start_line"`
