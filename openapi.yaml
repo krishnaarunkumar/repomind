@@ -1,0 +1,663 @@
+openapi: 3.0.3
+info:
+  title: RepoMind API
+  version: 0.1.0
+  description: Local, read-only codebase intelligence API. No authentication is configured; the server is intended to bind to localhost.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Liveness check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  version:
+                    type: string
+                    example: 0.1.0
+  /api/v1/repos:
+    get:
+      summary: List registered repositories
+      responses:
+        "200":
+          description: Registered repositories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repos]
+                properties:
+                  repos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Repo"
+    post:
+      summary: Register a local Git repository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Absolute or relative path to an existing directory containing a .git entry
+      responses:
+        "201":
+          description: Repository registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Get repository detail and stats
+      responses:
+        "200":
+          description: Repository
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repo"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      summary: Remove index records for a repository
+      description: Deletes only RepoMind's index data; files on disk are never modified.
+      responses:
+        "204":
+          description: Removed
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/index:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    post:
+      summary: Start an asynchronous index job
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [full, incremental]
+                  default: incremental
+      responses:
+        "202":
+          description: Job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAccepted"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/jobs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Get index job state
+      responses:
+        "200":
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexJob"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/jobs/latest:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Get the latest index job for a repository
+      responses:
+        "200":
+          description: Latest job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexJob"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/symbols:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Browse or search symbols
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [function, method, class, type]
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Symbol page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SymbolPage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/symbols/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Get symbol detail with callers, callees, and imports
+      responses:
+        "200":
+          description: Symbol detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SymbolDetail"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/graph:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Get a subgraph around a symbol, or a repository overview
+      parameters:
+        - name: symbol_id
+          in: query
+          schema:
+            type: integer
+            format: int64
+          description: Omit to receive the most connected symbols overview.
+        - name: depth
+          in: query
+          schema:
+            type: integer
+            default: 2
+        - name: confidence
+          in: query
+          schema:
+            type: string
+            enum: [all, confirmed, uncertain]
+            default: all
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 120
+      responses:
+        "200":
+          description: Graph data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GraphData"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/impact:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Compute direct, transitive, and uncertain impact paths for a symbol
+      parameters:
+        - name: symbol_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [downstream, upstream]
+            default: downstream
+          description: downstream follows callers ("who depends on this"); upstream follows callees ("what this depends on").
+        - name: depth
+          in: query
+          schema:
+            type: integer
+            default: 3
+      responses:
+        "200":
+          description: Impact report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImpactReport"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repos/{id}/search:
+    parameters:
+      - $ref: "#/components/parameters/RepoId"
+    get:
+      summary: Ranked full-text search over symbols, signatures, and doc snippets
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count:
+                    type: integer
+                  results:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SearchResult"
+        "400":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    RepoId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              nullable: true
+    Repo:
+      type: object
+      required: [id, path, name, indexed_commit, status, created_at, files, symbols, edges]
+      properties:
+        id:
+          type: integer
+          format: int64
+        path:
+          type: string
+        name:
+          type: string
+        indexed_commit:
+          type: string
+        indexed_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [idle, indexing, ready, error]
+        created_at:
+          type: string
+          format: date-time
+        files:
+          type: integer
+        symbols:
+          type: integer
+        edges:
+          type: integer
+        languages:
+          type: array
+          items:
+            type: string
+    SymbolKind:
+      type: string
+      enum: [function, method, class, type]
+    Confidence:
+      type: string
+      enum: [confirmed, uncertain]
+    Symbol:
+      type: object
+      required: [id, kind, name, qualified_name, start_line, end_line, signature]
+      properties:
+        id:
+          type: integer
+          format: int64
+        repo_id:
+          type: integer
+          format: int64
+        file_id:
+          type: integer
+          format: int64
+        kind:
+          $ref: "#/components/schemas/SymbolKind"
+        name:
+          type: string
+        qualified_name:
+          type: string
+        parent_qualified_name:
+          type: string
+        parent_symbol_id:
+          type: integer
+          format: int64
+          nullable: true
+        start_line:
+          type: integer
+        end_line:
+          type: integer
+        signature:
+          type: string
+        doc:
+          type: string
+        file:
+          type: string
+        language:
+          type: string
+    ImportRecord:
+      type: object
+      required: [raw_path, line]
+      properties:
+        id:
+          type: integer
+          format: int64
+        repo_id:
+          type: integer
+          format: int64
+        file_id:
+          type: integer
+          format: int64
+        raw_path:
+          type: string
+        imported_name:
+          type: string
+        alias:
+          type: string
+        resolved_file_id:
+          type: integer
+          format: int64
+          nullable: true
+        line:
+          type: integer
+    RelatedSymbol:
+      type: object
+      required: [symbol, confidence, reason, file, line]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        reason:
+          type: string
+        file:
+          type: string
+        line:
+          type: integer
+        call_file:
+          type: string
+        call_line:
+          type: integer
+    SymbolPage:
+      type: object
+      required: [symbols, total]
+      properties:
+        symbols:
+          type: array
+          items:
+            $ref: "#/components/schemas/Symbol"
+        next_cursor:
+          type: string
+        total:
+          type: integer
+    SymbolDetail:
+      type: object
+      required: [symbol, callers, callees, imports]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        callers:
+          type: array
+          items:
+            $ref: "#/components/schemas/RelatedSymbol"
+        callees:
+          type: array
+          items:
+            $ref: "#/components/schemas/RelatedSymbol"
+        imports:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportRecord"
+    JobAccepted:
+      type: object
+      required: [job_id]
+      properties:
+        job_id:
+          type: integer
+          format: int64
+    IndexJob:
+      type: object
+      required: [id, repo_id, mode, status, phase, files_total, files_done, changed_files, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        repo_id:
+          type: integer
+          format: int64
+        mode:
+          type: string
+          enum: [full, incremental]
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed]
+        phase:
+          type: string
+        files_total:
+          type: integer
+        files_done:
+          type: integer
+        changed_files:
+          type: integer
+        error:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    GraphNode:
+      type: object
+      required: [id, label, kind, qualified_name, file, line, language, in_degree, out_degree]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        kind:
+          $ref: "#/components/schemas/SymbolKind"
+        qualified_name:
+          type: string
+        file:
+          type: string
+        line:
+          type: integer
+        language:
+          type: string
+        in_degree:
+          type: integer
+        out_degree:
+          type: integer
+    GraphEdge:
+      type: object
+      required: [id, source, target, kind, confidence, reason, file, line]
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        kind:
+          type: string
+          enum: [calls, imports]
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        reason:
+          type: string
+        file:
+          type: string
+        line:
+          type: integer
+    GraphData:
+      type: object
+      required: [nodes, edges, truncated]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphEdge"
+        root:
+          type: string
+        truncated:
+          type: boolean
+    ImpactPathNode:
+      type: object
+      required: [symbol_id, qualified_name, file, line]
+      properties:
+        symbol_id:
+          type: integer
+          format: int64
+        qualified_name:
+          type: string
+        file:
+          type: string
+        line:
+          type: integer
+    ImpactItem:
+      type: object
+      required: [symbol, file, line, distance, path, confidence]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        file:
+          type: string
+        line:
+          type: integer
+        distance:
+          type: integer
+        path:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactPathNode"
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        reason:
+          type: string
+    ImpactReport:
+      type: object
+      required: [target, direction, max_depth, direct, transitive, uncertain_paths, truncated, scanned_nodes]
+      properties:
+        target:
+          $ref: "#/components/schemas/ImpactPathNode"
+        direction:
+          type: string
+          enum: [downstream, upstream]
+        max_depth:
+          type: integer
+        direct:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactItem"
+        transitive:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactItem"
+        uncertain_paths:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactItem"
+        truncated:
+          type: boolean
+        scanned_nodes:
+          type: integer
+    SearchResult:
+      type: object
+      required: [symbol, score, match_reason, snippet]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        score:
+          type: number
+        match_reason:
+          type: string
+        snippet:
+          type: string
