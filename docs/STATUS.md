@@ -9,11 +9,11 @@ Last updated 2026-12-26, at the end of Milestone 1. **Works** means it was run a
 | GitHub repositories, revision selection | Planned, M2 | |
 | Accounts and workspaces | Planned, M2 | Every query already takes a workspace; there is only one |
 | Repository scanner, incremental indexing | Works | Unchanged files reuse cached analysis; links are always recomputed |
-| Revisions | Partial | Every run is stored, but only the latest can be viewed |
+| Revisions | Partial | The API can read older ones; the dashboard shows only the latest |
 | Go and Python analysis | Works | |
 | JavaScript, TypeScript, Java, C, C++ analysis | Planned, M3 | |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
-| Go calls on types from another package | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
+| Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |
 | Search | Partial | Names and full text. Search by meaning: M5 |
 | Context packs with a token budget | Planned, M5 | |
@@ -33,5 +33,7 @@ Last updated 2026-12-26, at the end of Milestone 1. **Works** means it was run a
   unresolved.
 - If the analyzer stops during a run, the job fails and must be started again. The previous index
   stays available.
+- Impact reports load the whole graph each time. On gin (92 files) one took about 0.65 seconds.
+- An index shows the current commit even when files have uncommitted changes.
 - The dashboard has no automated tests.
 - Repositories that store Git references in the `reftable` format show no commit.

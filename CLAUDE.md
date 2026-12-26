@@ -25,6 +25,17 @@ make test vet typecheck   # tests need REPOMIND_TEST_DATABASE_URL, see README.md
 - Mark a feature as working in `docs/STATUS.md` only after running it. Record what was not tested.
 - New screens use Tailwind and `web/src/components/ui`. `styles.css` and `legacy.tsx` only shrink.
 
+## Learning track
+
+`docs/learning/` must let the student team explain and defend the project. A milestone is finished only when
+its modules there are updated:
+
+- Describe only code that exists. Run every example, exercise and measured claim before writing its result.
+- Keep the page order: concept, how it is built, walkthrough, demonstration, trade-offs and failures, faculty
+  questions, self-check, exercises with answers.
+- Link code as a quoted name to its file. `go test ./docs` checks that both exist.
+- Never record or suggest that a person understands a module. Only people fill in `ASSESSMENT.md`.
+
 ## Git
 
 Work on `main`. Use conventional commit messages, run the checks first, and add no

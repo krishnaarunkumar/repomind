@@ -44,6 +44,10 @@ RepoMind reads repositories and never runs their code. Parsing happens in a sepa
 network, secrets or access to the repository, and RepoMind refuses to work if that isolation is
 missing. [docs/SANDBOX.md](docs/SANDBOX.md) describes the mechanism and its limits.
 
+## Understanding the code
+
+[docs/learning](docs/learning/README.md) teaches each module with examples, exercises and questions.
+
 ## Development
 
 You need Go 1.27, Node.js 26, Python 3.9 or later, Docker, and bubblewrap (Linux) for the sandbox.

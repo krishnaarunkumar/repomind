@@ -195,7 +195,7 @@ func (idx symbolIndex) uniqueByName(language, name string, kinds ...domain.Symbo
 	return found, count == 1
 }
 
-// guess offers the only method or function with this name as an probable
+// guess offers the only method or function with this name as a probable
 // match for a receiver whose type is unknown.
 func (idx symbolIndex) guess(language, name, reason string) verdict {
 	if sym, ok := idx.uniqueByName(language, name, domain.KindMethod, domain.KindFunction); ok {

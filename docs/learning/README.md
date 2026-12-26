@@ -1,0 +1,146 @@
+# Learning track
+
+For the team that builds and defends RepoMind. Everything here describes code that exists. Planned
+features are in [STATUS.md](../STATUS.md) and are not taught until they are built.
+
+Reading these pages does not show that someone understands a module. That is checked by a person, with
+[ASSESSMENT.md](ASSESSMENT.md).
+
+## Modules
+
+| # | Module | Code | Read first |
+| --- | --- | --- | --- |
+| 1 | [Reading source code](01-analysis.md) | `scanner`, `analyzer` | |
+| 2 | [Linking calls](02-resolution.md) | `resolver` | 1 |
+| 3 | [Indexing and storage](03-indexing-and-storage.md) | `indexer`, `jobs`, `store/postgres` | 1 |
+| 4 | [Security sandbox](04-sandbox.md) | `sandbox` | |
+| 5 | [Impact, graph and search](05-impact-graph-search.md) | `graph`, `search` | 2 |
+| 6 | [API and dashboard](06-api-and-dashboard.md) | `service`, `api`, `web` | |
+| 7 | [Deployment](07-deployment.md) | `Dockerfile`, `compose.yaml` | 4 |
+
+Every member should know this page and the basics of all modules. The owner of a module should also be
+able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](ASSESSMENT.md).
+
+| Milestone | Taught in |
+| --- | --- |
+| 0: correct call edges and honest impact reports | 1, 2, 5 |
+| 1: PostgreSQL, sandbox, API contract, dashboard, Compose | 3, 4, 6, 7 |
+
+## The idea in one minute
+
+Before changing a function, a developer or an AI agent asks: who uses this? Text search finds the name,
+including unrelated functions with the same name. RepoMind reads the structure of the code, works out
+which declaration each call refers to, and stores the reason. When it cannot tell, it says so.
+
+## What happens when you index
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API
+    participant D as PostgreSQL
+    participant W as Worker
+    participant S as Analyzer (isolated)
+    B->>A: POST /repositories/1/index
+    A->>D: add a job (queued)
+    A-->>B: 202 and the job
+    W->>D: claim the job
+    W->>W: scan and hash files
+    loop each new or changed file
+        W->>S: file contents
+        S-->>W: symbols, imports, calls
+    end
+    W->>W: resolve calls into edges
+    W->>D: save the revision in one transaction
+    B->>A: poll index-status
+    A-->>B: succeeded
+```
+
+## What happens when you ask for impact
+
+```mermaid
+flowchart LR
+    R[POST impact] --> S[service: check input, find revision and symbol]
+    S --> L[load symbols, edges, unresolved calls]
+    L --> B1[search over confirmed edges]
+    L --> B2[search over all edges]
+    B1 --> D[direct and transitive]
+    B2 --> P[probable paths: the rest]
+    L --> U[unresolved calls with a matching name]
+    D --> O[outcome and limitations]
+    P --> O
+    U --> O
+```
+
+## Set up the example
+
+The modules use a small Go and Python project in [example](example). Copy it out of this repository, so
+that it is a Git repository of its own:
+
+```bash
+mkdir -p ~/repomind-demo
+cp -r docs/learning/example ~/repomind-demo/shop
+cd ~/repomind-demo/shop
+git init && git add . && git commit -m demo
+```
+
+Set `REPOMIND_LOCAL_REPOS` in `.env` to the full path of `repomind-demo`, start RepoMind with the guide
+for [Linux](../DEPLOYMENT-LINUX.md) or [Windows](../DEPLOYMENT-WINDOWS.md), and add `/repos/shop` in the
+dashboard. You should see 5 files, 19 symbols and 15 relationships.
+
+To look inside the database:
+
+```bash
+docker compose exec postgres psql -U repomind
+```
+
+This query shows how every call in the newest revision was judged. The modules refer to it as **the
+calls query**:
+
+```sql
+SELECT f.path, c.line, c.callee, c.binding, c.resolution, c.resolution_reason
+FROM call_sites c JOIN files f ON f.revision_id = c.revision_id AND f.id = c.file_id
+WHERE c.revision_id = (SELECT max(id) FROM revisions)
+ORDER BY c.id;
+```
+
+After an exercise, `git checkout .` in the example undoes your change. Choose **Re-index** after every
+change.
+
+## Words used everywhere
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| Symbol | A function, method, class or other named declaration | [`Symbol`](../../internal/domain/types.go) |
+| Call site | One place where something is called | [`CallSite`](../../internal/domain/types.go) |
+| Binding | What the called name refers to at that place | [`CallBinding`](../../internal/domain/types.go) |
+| Edge | A stored relationship with a reason and a confidence | [`Edge`](../../internal/domain/types.go) |
+| Revision | One complete result of indexing | [`Revision`](../../internal/domain/types.go) |
+
+## Questions about the whole project
+
+**How is this different from text search or an editor's "find references"?**
+Text search matches letters. An editor needs a project that builds, and usually shows only what it is sure
+of. RepoMind works on code that does not build, covers several languages with one model, and lists what it
+could not resolve. It is less complete than a full compiler for a single language.
+
+**Does it use AI?**
+Not today. Everything that exists is deterministic: the same files give the same result. AI is planned for
+semantic search and is meant to stay optional.
+
+**Does it reduce the tokens an agent uses?**
+That is the goal, but nobody has measured it here yet. The benchmark is planned for Milestone 8. Do not
+claim a number.
+
+**How do you know that the results are correct?**
+Confirmed Go edges were compared with Go's own type checker: 1,490 of 1,490 in gin and 555 of 555 in
+RepoMind agreed. 17 more could not be compared. For Python, 200 edges were read by hand once, 196 were
+correct, and the cause of the four errors was fixed. This measures whether confirmed edges are right, not
+whether every call was found.
+
+## Keeping this in step with the code
+
+A milestone is finished only when its module pages are updated. Links such as
+[`Graph`](../../internal/graph/graph.go) are checked by [a test](../references_test.go), which fails when the
+file or name is gone. The test cannot tell whether an explanation is still true, so whoever changes a module
+rereads its page.
