@@ -4,7 +4,7 @@ Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and
 repository, records the evidence for each relationship, and reports what a change may affect.
 
 It is being built towards a hosted service that gives agents small, evidence-backed context for a
-task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript, TypeScript and Java repositories from GitHub or a local disk and shows
+task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript, TypeScript, Java, C and C++ repositories from GitHub or a local disk and shows
 the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
 partial and what is planned.
 
@@ -30,7 +30,8 @@ accepts connections from your own computer only.
 | Python | Works | Yes | Linked by scope, import and class |
 | JavaScript, TypeScript | Works | Yes | Linked by the TypeScript compiler within a file, and across files by imports and declared types |
 | Java | Works | Yes | Linked by the Eclipse compiler within a file, and across files by types and overload rules |
-| C, C++, Rust | Planned | No | No |
+| C, C++ | Works | Yes | Linked by Clang with the headers of the repository; library types get stand-ins |
+| Rust | Planned | No | No |
 
 ## How far to trust a result
 

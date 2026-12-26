@@ -15,7 +15,8 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
 | Go and Python analysis | Works | |
 | JavaScript and TypeScript analysis | Works | Functions that are passed on, such as event handlers, are not followed |
 | Java analysis | Works | Generated code (Lombok), method references and framework wiring are not followed |
-| C, C++, Rust analysis | Planned, M3 | |
+| C and C++ analysis | Works | Build settings are not read, so code behind some `#if` lines is skipped or read as another platform would |
+| Rust analysis | Planned, M3 | |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
 | Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |

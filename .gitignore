@@ -9,3 +9,5 @@ web/dist/
 *.db-wal
 analyzers/java/lib/
 analyzers/java/runtime/
+analyzers/cpp/lib/
+__pycache__/

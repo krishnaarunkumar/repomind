@@ -98,6 +98,18 @@ The resolver takes the first that exists, then chooses among overloads by the ty
   because a better one could be in that parent.
 - A class that exists in several modules is confirmed only for the module of the calling file.
 
+C and C++: Clang reads one file together with the headers of the repository that it includes, which the
+worker sends along. Standard headers are replaced by our own
+[stand-ins](../analyzers/cpp/std.h), and other unknown types get a generated one. Clang gives each
+declaration an identifier that is the same in every file, so a prototype in a header leads to its definition.
+
+- A virtual method follows the same rules as in Java, unless the object is held by value.
+- When an argument has a stand-in type, or one overload contains an error, the choice between overloads is
+  probable. Clang drops what it cannot understand, so its choice would prove nothing.
+- A function whose name is also defined as a macro, for another platform for example, is probable.
+- A function with several definitions, as in a repository with several programs, is probable.
+- A `.h` file counts as C++ when it contains C++ syntax.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
@@ -108,6 +120,9 @@ For `confirmed` call edges, measured on 2026-12-26:
 | RepoMind (Go) | Every edge compared with the Go type checker | 555 of 555 correct, 10 not comparable |
 | Express 5.1, Zod 3.24, Excalidraw 0.18, RepoMind's dashboard | Every edge compared with the TypeScript compiler on the whole project | 18,772 of 18,773 correct, then the cause was fixed |
 | Gson 2.13, Commons Lang 3.18, Spring Petclinic (Java) | Every edge compared with `javac` on the whole project | 39,890 of 39,890 correct, 2,044 not comparable. In 5 more, RepoMind names the method of the constructed object where `javac` names the interface |
+| Redis 7.4 (C), LevelDB 1.23 (C++) | Every edge compared with a newer Clang that has the real system headers and include paths | 31,632 of 31,632 correct |
+| cJSON 1.7 (C) | The same | 3,720 of 3,720 correct. 33 more are correct by reading, but the comparison could not see them |
+| fmt 11.1 (C++) | The same | 22,731 of 22,748 correct. 9 differ by a branch of an `#if`, 8 are a wrong constructor in the bundled test library |
 | CPython 3.14 asyncio | 200 random edges read by hand | 196 of 200 correct, then the cause was fixed |
 
 The Go rows were measured after the move to PostgreSQL. Edges that could not be compared are in files

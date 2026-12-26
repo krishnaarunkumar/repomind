@@ -10,6 +10,8 @@
 **/node_modules
 analyzers/java/lib
 analyzers/java/runtime
+analyzers/cpp/lib
+**/__pycache__
 web/node_modules
 web/dist
 web/tools

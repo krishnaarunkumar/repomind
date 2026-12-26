@@ -29,5 +29,7 @@ dev:
 analyzers:
 	npm --prefix analyzers/javascript ci --ignore-scripts --no-audit --no-fund
 	docker build --target java -t repomind-java-tools .
-	rm -rf analyzers/java/lib analyzers/java/runtime
+	docker build --target cpp -t repomind-cpp-tools .
+	rm -rf analyzers/java/lib analyzers/java/runtime analyzers/cpp/lib
 	id=$$(docker create repomind-java-tools) && docker cp -q $$id:/out/java/. analyzers/java/ && docker rm $$id
+	id=$$(docker create repomind-cpp-tools) && docker cp -q $$id:/out/cpp/. analyzers/cpp/ && docker rm $$id

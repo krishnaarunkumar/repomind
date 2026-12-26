@@ -205,6 +205,7 @@ type Symbol struct {
 	Returns  string   `json:"returns,omitempty"`
 	Static   bool     `json:"static,omitempty"`
 	Abstract bool     `json:"abstract,omitempty"`
+	Ref      string   `json:"ref,omitempty"`    // What calls use to name it, when that is not the qualified name.
 	Access   string   `json:"access,omitempty"` // "private", "package" or empty for wider.
 }
 
@@ -306,6 +307,10 @@ type FileInput struct {
 	Language   string `json:"language"`
 	Content    []byte `json:"content"`
 	ModulePath string `json:"module_path,omitempty"`
+	// Headers holds the other files of the repository that a C or C++ file
+	// includes, by path. IncludeDirs is where to look for them.
+	Headers     map[string]string `json:"headers,omitempty"`
+	IncludeDirs []string          `json:"include_dirs,omitempty"`
 }
 
 // Edge is a relationship. Reason names the rule that established it.

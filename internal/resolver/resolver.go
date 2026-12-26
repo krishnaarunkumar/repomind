@@ -90,12 +90,15 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 	}
 	idx := newSymbolIndex(input.Symbols)
 	js := newJSResolver(input) // One for both, because they import each other.
+	clang := newClangResolver(input)
 	languages := map[string]languageResolver{
 		"go":         newGoResolver(input, idx, files),
 		"python":     newPythonResolver(input, idx, files),
 		"javascript": js,
 		"typescript": js,
 		"java":       newJavaResolver(input),
+		"c":          clang,
+		"cpp":        clang,
 	}
 
 	seen := make(map[string]bool)

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"repomind/internal/analyzer"
+	"repomind/internal/analyzer/clang"
 	"repomind/internal/analyzer/golang"
 	"repomind/internal/analyzer/java"
 	"repomind/internal/analyzer/javascript"
@@ -84,7 +85,7 @@ func Registry() *analyzer.Registry {
 		_, file, _, _ := runtime.Caller(0)
 		_ = os.Setenv("REPOMIND_ANALYZERS_DIR", filepath.Join(filepath.Dir(file), "../../analyzers"))
 	}
-	return analyzer.NewRegistry(append(javascript.New(), java.New(), golang.New(), python.New())...)
+	return analyzer.NewRegistry(append(append(javascript.New(), clang.New()...), java.New(), golang.New(), python.New())...)
 }
 
 // InProcess runs analyzers without isolation. It exists only for tests, which

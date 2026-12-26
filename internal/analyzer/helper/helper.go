@@ -65,7 +65,13 @@ type answer struct {
 // Parse sends one file. A program that dies or hangs is stopped, and the next
 // file gets a new one.
 func (p *Process) Parse(ctx context.Context, input domain.FileInput) (*domain.ParseResult, error) {
-	request, err := json.Marshal(map[string]string{"path": input.RelPath, "content": string(input.Content)})
+	request, err := json.Marshal(struct {
+		Path        string            `json:"path"`
+		Content     string            `json:"content"`
+		Language    string            `json:"language"`
+		Headers     map[string]string `json:"headers,omitempty"`
+		IncludeDirs []string          `json:"include_dirs,omitempty"`
+	}{input.RelPath, string(input.Content), input.Language, input.Headers, input.IncludeDirs})
 	if err != nil {
 		return nil, err
 	}

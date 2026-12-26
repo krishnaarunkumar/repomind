@@ -10,7 +10,8 @@ process that has nothing worth stealing.
 - The Go toolchain is not used. Go files are parsed by Go's own library, and standard library types
   come from data embedded in RepoMind.
 - JavaScript and TypeScript are read by the TypeScript compiler and Java by the Eclipse compiler, as
-  libraries. Plugins, annotation processors and build files of the repository are ignored.
+  libraries. C and C++ are read by Clang, which gets the headers of the
+  repository as text. Plugins, annotation processors and build files of the repository are ignored.
 - Python files are parsed with `ast.parse`. They are never imported or evaluated.
 
 ## How it works
