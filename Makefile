@@ -16,10 +16,10 @@ vet:
 	go vet ./...
 
 run:
-	go run ./cmd/repomind serve
+	go run ./cmd/repomind serve --with-worker
 
 index:
-	go run ./cmd/repomind index --repo . --full
+	go run ./cmd/repomind index --repo .
 
 dev:
 	npm run dev

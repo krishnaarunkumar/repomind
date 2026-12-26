@@ -1,124 +1,82 @@
 # RepoMind
 
-Local, read-only codebase intelligence for Go and Python repositories. RepoMind indexes a Git
-repository into SQLite, stores its symbols and relationships, and answers "what is affected if I
-change X" with a deterministic impact report. It also searches symbols and renders an interactive
-dependency graph.
+Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and dependencies of a
+repository, records the evidence for each relationship, and reports what a change may affect.
 
-Everything runs on your machine. RepoMind never executes, imports, or modifies the code it
-analyzes, and it never writes to the indexed repository.
+It is being built towards a hosted service that gives agents small, evidence-backed context for a
+task. **That part does not exist yet.** Today it indexes local Go and Python repositories and shows
+the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
+partial and what is planned.
 
-## Quick start
+## Start
 
-Requirements: Go 1.22+, Node.js 20+, Python 3.9+ (for Python repositories; the built-in analyzer
-script uses only the standard library).
+You need Docker with Compose. Follow the guide for your system:
 
-```bash
-# Build the dashboard and binary
-npm --prefix web install
-npm --prefix web run build
-go build -o bin/repomind ./cmd/repomind
+- [Linux](docs/DEPLOYMENT-LINUX.md)
+- [Windows 10 or 11](docs/DEPLOYMENT-WINDOWS.md) (not yet tested on a Windows machine)
 
-# Serve the API and built dashboard on http://localhost:8080
-./bin/repomind serve --db repomind.db --web web/dist
-```
+In short: copy `.env.example` to `.env`, set `REPOMIND_DB_PASSWORD`, run
+`docker compose up -d --build --wait`, and open <http://localhost:8080>.
 
-Or run the backend and Vite dev server separately:
+There is no sign-in yet, so the server accepts connections from your own computer only.
+[docs/guides.md](docs/guides.md) explains the dashboard and the API.
 
-```bash
-go run ./cmd/repomind serve --db repomind.db
-npm run dev   # http://localhost:3000, proxies /api and /healthz to :8080
-```
+## Language support
 
-Index a repository from the command line:
+| Language | Status | Symbols and imports | Calls |
+| --- | --- | --- | --- |
+| Go | Works | Yes | Linked by scope and by type within a file |
+| Python | Works | Yes | Linked by scope, import and class |
+| JavaScript, TypeScript, Java, C, C++ | Planned | No | No |
 
-```bash
-go run ./cmd/repomind index --repo /path/to/repo --db repomind.db --full
-```
+## How far to trust a result
 
-You can also register a repository from the dashboard, which starts indexing automatically, or
-with the API (`POST /api/v1/repos` then `POST /api/v1/repos/:id/index`).
+- **Confirmed**: the code shows what the called name refers to, and one declaration fits.
+- **Probable**: a likely match without that proof. Never counted as confirmed impact.
+- **Unresolved**: RepoMind could not link the call. It is listed with the reason.
 
-## CLI
+No result proves that a change is safe. Dynamic calls, callbacks and calls between languages are not
+tracked. [docs/architecture.md](docs/architecture.md#measured-accuracy) has measured accuracy.
 
-```text
-repomind serve [--addr :8080] [--db repomind.db] [--web web/dist]
-               [--max-file-bytes 2097152] [--workers 4]
-repomind index --repo PATH [--db repomind.db] [--full]
-               [--max-file-bytes 2097152] [--workers 4]
-repomind version
-```
+## Security
 
-`index` runs an incremental index by default and prints a JSON summary. Pass `--full` to reparse
-every file.
+RepoMind reads repositories and never runs their code. Parsing happens in a separate process without
+network, secrets or access to the repository, and RepoMind refuses to work if that isolation is
+missing. [docs/SANDBOX.md](docs/SANDBOX.md) describes the mechanism and its limits.
 
-Environment variables `REPOMIND_ADDR`, `REPOMIND_DB`, `REPOMIND_WEB_DIR`, `REPOMIND_MAX_FILE_BYTES`,
-and `REPOMIND_WORKERS` override the defaults when flags are not passed.
+## Development
 
-## Supported languages
-
-- **Go**: symbols, methods, types, imports, and calls are parsed with `go/parser` and checked on a
-  best-effort basis with `go/types` (source-only; no code execution).
-- **Python**: symbols, methods, classes, imports, and calls are parsed with a bundled script that
-  uses `ast.parse` and never imports target modules.
-
-Files larger than 2 MB, empty files, symlinks, hidden directories, and common dependency/build
-directories (`vendor`, `node_modules`, `venv`, `dist`, `build`, `coverage`) are skipped.
-
-## How relationships are classified
-
-Every edge carries a `confidence` label, a `reason`, and a source `file:line`:
-
-- `confirmed` — the called name's binding is known and exactly one local symbol fits.
-- `uncertain` — a plausible match without that proof, such as a unique method name on a receiver of
-  unknown type, or a method that a subclass overrides. Shown as a dashed amber edge and excluded from
-  confirmed impact results.
-- Calls that cannot be linked are stored with a reason rather than guessed.
-
-Impact analysis lists direct callers, transitive callers (shortest path per symbol), and uncertain
-paths separately. Traversal is deterministic and bounded.
-
-## API overview
-
-All endpoints are under `/api/v1` except `/healthz`; see `openapi.yaml` for full schemas.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/healthz` | Liveness and version |
-| `POST` | `/api/v1/repos` | Register a local Git repository (`{"path": "..."}`) |
-| `GET` | `/api/v1/repos` | List repositories with stats |
-| `GET` | `/api/v1/repos/:id` | Repository detail |
-| `DELETE` | `/api/v1/repos/:id` | Remove index records only (never touches files) |
-| `POST` | `/api/v1/repos/:id/index` | Start an index job (`{"mode":"full"\|"incremental"}`) |
-| `GET` | `/api/v1/jobs/:id` | Job progress and status |
-| `GET` | `/api/v1/repos/:id/jobs/latest` | Latest job for a repository |
-| `GET` | `/api/v1/repos/:id/symbols` | Browse/search symbols (`kind`, `q`, `limit`, `cursor`) |
-| `GET` | `/api/v1/symbols/:id` | Symbol detail with callers, callees, imports |
-| `GET` | `/api/v1/repos/:id/graph` | Subgraph for the dashboard (`symbol_id`, `depth`, `confidence`, `limit`) |
-| `GET` | `/api/v1/repos/:id/impact` | Impact report (`symbol_id`, `direction`, `depth`) |
-| `GET` | `/api/v1/repos/:id/search` | Ranked search (`q`, `limit`) |
-
-Errors use the envelope `{"error": {"code": "...", "message": "...", "details": ...}}`.
-
-## Development checks
+You need Go 1.27, Node.js 26, Python 3.9 or later, Docker, and bubblewrap (Linux) for the sandbox.
 
 ```bash
-go test ./...                              # analyzer, graph, indexer, and API tests
-go vet ./...
-npm --prefix web run typecheck
-npm --prefix web run build
+npm --prefix web ci
+make build                         # dashboard and bin/repomind
 ```
 
-## Known limitations
+Start a database, then run the server with its worker. This database is separate from the Compose one
+and is lost when the container stops:
 
-- Incremental indexing re-parses only changed files and skips resolution on a no-op run, but when
-  files change it re-resolves the full persisted graph rather than only affected packages.
-- Search uses SQLite FTS5 plus deterministic symbol-name and signature matching. The optional
-  Tree-sitter parser backend and embedding adapter are not implemented yet.
-- Python modules are named from repository-relative paths (`py/app.py` becomes `py.app`); a unique
-  suffix match is used for imports such as `from helpers import normalize` when it resolves to one
-  module.
-- Cross-language call resolution (Go to Python or back), multi-repo workspaces, write-back, auth,
-  and remote cloning are out of scope for this version.
+```bash
+docker run -d --rm --name repomind-dev-db -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_PASSWORD=dev pgvector/pgvector:1.0.0-pg18-trixie
+export REPOMIND_DATABASE_URL=postgres://postgres:dev@127.0.0.1:55432/postgres
+export REPOMIND_LOCAL_ROOTS=$HOME/code
+./bin/repomind migrate
+./bin/repomind serve --with-worker
+```
 
-More detail: [docs/architecture.md](docs/architecture.md) and [docs/guides.md](docs/guides.md).
+`npm run dev` serves the dashboard on port 3000 with live reload. `.env.example` lists every setting.
+
+### Running the tests
+
+The tests create and drop their own databases on the server you name:
+
+```bash
+export REPOMIND_TEST_DATABASE_URL=postgres://postgres:dev@127.0.0.1:55432/postgres
+make test vet typecheck
+```
+
+`go test -short ./...` skips the tests that need a database.
+
+`openapi.yaml` is the API contract, and a test compares it with the running API. After changing it, run
+`npm --prefix web/tools/api-types ci` once and then `npm --prefix web run generate`.

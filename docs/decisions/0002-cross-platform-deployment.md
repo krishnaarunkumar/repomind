@@ -1,6 +1,6 @@
 # 0002: Linux and Windows deployment
 
-- Status: requirement accepted on 2026-12-26; the design below is not implemented yet
+- Status: requirement accepted on 2026-12-26; implemented for Linux in Milestone 1, not yet run on Windows
 - Scope: how RepoMind runs on Linux and on Windows 10/11
 
 ## Decision
@@ -32,15 +32,15 @@ runs on the user's own machine, so it must work natively on Windows as well as b
 ## Analysis sandbox
 
 Bubblewrap exists only on Linux, and containers often block the nested namespaces it needs. The
-sandbox is therefore an interface with two planned implementations:
+sandbox is therefore an interface with two implementations:
 
 | Where the worker runs | Isolation |
 | --- | --- |
 | Directly on Linux (development) | Bubblewrap |
 | Compose, on Linux or Windows | A separate analyzer container: no network, read-only root, no capabilities, resource limits, no secrets |
 
-The worker and analyzer container exchange data over a shared volume, because the analyzer has no
-network. Milestone 1 must prove this with the hostile-repository test. If isolation is unavailable,
+The worker and analyzer container share only a volume with a Unix socket, because the analyzer has no
+network. The hostile-repository test passed on Linux in Milestone 1. If isolation is unavailable,
 analysis is refused; it never falls back to running without a sandbox. Running the worker natively
 on Windows, outside Compose, is not supported for this reason.
 
@@ -48,11 +48,11 @@ on Windows, outside Compose, is not supported for this reason.
 
 Found by reviewing the code on 2026-12-26:
 
-| Issue | Fix in |
+| Issue | State |
 | --- | --- |
-| The Python interpreter is hardcoded as `python3`, a name that Windows installs may not have | Milestone 1, as a setting |
-| The Python parser script is passed as a command-line argument, and Windows limits a command line to 32,767 characters. It is about 15,000 today, so it fits but has little room to grow | Milestone 1, with the sandbox change |
-| The build instructions rely on `bin/repomind` and `make` | Milestone 1, with Compose |
+| The Python interpreter was hardcoded as `python3`, a name that Windows installs may not have | Fixed: falls back to `python`, or set `REPOMIND_PYTHON` |
+| The Python parser script was a command-line argument, and Windows limits a command line to 32,767 characters | Fixed: sent through standard input |
+| The build instructions relied on `bin/repomind` and `make` | Fixed: Compose needs neither |
 
 `go build` for Windows, Linux (both amd64 and arm64) and macOS (arm64) succeeds with
 `CGO_ENABLED=0`, and `go vet` passes for Windows. Nothing has been run on Windows. The tree-sitter
