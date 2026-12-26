@@ -116,7 +116,7 @@ func TestAPIRoutes(t *testing.T) {
 	go func() { _ = testkit.Worker(store).Run(ctx); close(stopped) }()
 	defer func() { stop(); <-stopped }()
 	outside := makeRepo(t)
-	srv := api.New(service.New(store, testkit.Registry(), []string{dir}), "", "test", slog.New(slog.DiscardHandler))
+	srv := api.New(service.New(store, testkit.Registry(), []string{dir}), "", "test", slog.New(slog.DiscardHandler), api.SignIn{})
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 

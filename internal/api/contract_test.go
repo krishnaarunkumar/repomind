@@ -113,14 +113,21 @@ func check(at string, schema object, value any) []string {
 	return nil
 }
 
-// documentedPath finds the contract path for a request path.
+// documentedPath finds the contract path for a request path. A path without
+// parameters wins over one with them, as it does in the router.
 func documentedPath(path string) (object, bool) {
+	paths := contract()["paths"].(object)
+	if item, ok := paths[path]; ok {
+		return item.(object), true
+	}
 	parts := strings.Split(path, "/")
-	for template, item := range contract()["paths"].(object) {
+	for template, item := range paths {
 		want := strings.Split(template, "/")
-		if len(want) == len(parts) && !slices.ContainsFunc(want, func(w string) bool {
-			return !strings.HasPrefix(w, "{") && !slices.Contains(parts, w)
-		}) {
+		matches := len(want) == len(parts)
+		for i := 0; matches && i < len(want); i++ {
+			matches = strings.HasPrefix(want[i], "{") || want[i] == parts[i]
+		}
+		if matches {
 			return item.(object), true
 		}
 	}
@@ -157,7 +164,7 @@ func checkResponse(t *testing.T, method, path string, status int, body []byte) {
 }
 
 func TestRoutesMatchTheContract(t *testing.T) {
-	srv := api.New(service.New(nil, testkit.Registry(), nil), "", "test", slog.New(slog.DiscardHandler))
+	srv := api.New(service.New(nil, testkit.Registry(), nil), "", "test", slog.New(slog.DiscardHandler), api.SignIn{})
 	var served, documented []string
 	for _, r := range srv.Router().Routes() {
 		parts := strings.Split(r.Path, "/")

@@ -54,7 +54,28 @@ func (k SymbolKind) IsType() bool {
 
 type Provider string
 
-const ProviderLocal Provider = "local"
+const (
+	ProviderLocal  Provider = "local"
+	ProviderGitHub Provider = "github"
+)
+
+// User is an account. There is exactly one workspace per account.
+type User struct {
+	ID        int64  `json:"-"`
+	Login     string `json:"login"`
+	Name      string `json:"name"`
+	Workspace int64  `json:"-"`
+}
+
+// Access says whether the user may still read a repository at its source.
+type Access string
+
+const (
+	AccessOK     Access = "ok"
+	AccessDenied Access = "denied"
+	// AccessUnknown means GitHub could not be asked.
+	AccessUnknown Access = "unknown"
+)
 
 type RepoStatus string
 
@@ -66,10 +87,17 @@ const (
 )
 
 type Repo struct {
-	ID        int64      `json:"id"`
-	Provider  Provider   `json:"provider"`
-	Path      string     `json:"path"`
-	Name      string     `json:"name"`
+	ID       int64    `json:"id"`
+	Provider Provider `json:"provider"`
+	// Path is a directory, or owner/name on GitHub.
+	Path string `json:"path"`
+	Name string `json:"name"`
+	// Ref is the branch or commit that index runs read. It is empty for a local
+	// repository, whose files are read as they are.
+	Ref       string     `json:"ref"`
+	Private   bool       `json:"private"`
+	GitHubID  int64      `json:"-"`
+	Access    Access     `json:"access"`
 	Status    RepoStatus `json:"status"`
 	CreatedAt time.Time  `json:"created_at"`
 	// Revision is the snapshot that queries use by default. It is nil until the

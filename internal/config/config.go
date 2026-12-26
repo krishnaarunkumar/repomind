@@ -3,12 +3,17 @@
 package config
 
 import (
+	"crypto/rsa"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
+
+	"repomind/internal/github"
 )
 
 const Version = "0.2.0"
@@ -26,6 +31,18 @@ type Config struct {
 	Workers        int
 	KeepRevisions  int
 	StartupTimeout time.Duration
+	// DownloadDir receives source code from GitHub during a job.
+	DownloadDir string
+	// PublicURL is the address people open in the browser.
+	PublicURL string
+	// GitHub is nil when no GitHub App is configured. There is no sign-in then.
+	GitHub *GitHub
+}
+
+type GitHub struct {
+	AppID, ClientID, ClientSecret string
+	Key                           *rsa.PrivateKey
+	WebhookSecret                 string
 }
 
 const (
@@ -70,6 +87,15 @@ func Load() (Config, error) {
 		}
 		cfg.LocalRoots = append(cfg.LocalRoots, abs)
 	}
+	cfg.DownloadDir = env("REPOMIND_DOWNLOAD_DIR", os.TempDir())
+	cfg.PublicURL = strings.TrimSuffix(env("REPOMIND_PUBLIC_URL", "http://localhost:8080"), "/")
+	if u, err := url.Parse(cfg.PublicURL); err != nil || u.Host == "" || u.Path != "" || (u.Scheme != "http" && u.Scheme != "https") {
+		problems = append(problems, errors.New("REPOMIND_PUBLIC_URL must be an address such as http://localhost:8080, without a path"))
+	}
+	var err error
+	if cfg.GitHub, err = loadGitHub(); err != nil {
+		problems = append(problems, err)
+	}
 	switch cfg.Sandbox {
 	case SandboxBubblewrap:
 	case SandboxContainer:
@@ -80,6 +106,28 @@ func Load() (Config, error) {
 		problems = append(problems, fmt.Errorf("REPOMIND_SANDBOX must be %s or %s; analysis never runs without a sandbox", SandboxBubblewrap, SandboxContainer))
 	}
 	return cfg, errors.Join(problems...)
+}
+
+// loadGitHub needs all of the settings or none. A server that was meant to have
+// sign-in must not start without it because of one missing value.
+func loadGitHub() (*GitHub, error) {
+	g := &GitHub{
+		AppID: os.Getenv("REPOMIND_GITHUB_APP_ID"), ClientID: os.Getenv("REPOMIND_GITHUB_CLIENT_ID"),
+		ClientSecret: os.Getenv("REPOMIND_GITHUB_CLIENT_SECRET"), WebhookSecret: os.Getenv("REPOMIND_GITHUB_WEBHOOK_SECRET"),
+	}
+	keyFile := os.Getenv("REPOMIND_GITHUB_PRIVATE_KEY_FILE")
+	if g.AppID == "" && g.ClientID == "" && g.ClientSecret == "" && keyFile == "" && g.WebhookSecret == "" {
+		return nil, nil
+	}
+	if g.AppID == "" || g.ClientID == "" || g.ClientSecret == "" || keyFile == "" {
+		return nil, errors.New("GitHub needs REPOMIND_GITHUB_APP_ID, REPOMIND_GITHUB_CLIENT_ID, REPOMIND_GITHUB_CLIENT_SECRET and REPOMIND_GITHUB_PRIVATE_KEY_FILE; set all of them or none")
+	}
+	key, err := github.ReadKey(keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("REPOMIND_GITHUB_PRIVATE_KEY_FILE: %w", err)
+	}
+	g.Key = key
+	return g, nil
 }
 
 // RequireDatabase reports a missing database setting before a connection

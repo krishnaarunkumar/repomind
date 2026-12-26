@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"repomind/internal/analyzer"
 	"repomind/internal/domain"
@@ -25,6 +26,9 @@ const (
 	KindInvalid Kind = iota
 	KindNotFound
 	KindConflict
+	KindUnauthorized
+	// KindUnavailable means that another service failed.
+	KindUnavailable
 )
 
 // Error is a failure the caller can act on. Any other error is internal, and
@@ -47,6 +51,8 @@ type Service struct {
 	registry *analyzer.Registry
 	// localRoots are the only directories local repositories may be in.
 	localRoots []string
+	// hub is nil when the server has no GitHub App, and so no sign-in.
+	hub *hub
 }
 
 func New(store *postgres.Store, registry *analyzer.Registry, localRoots []string) *Service {
@@ -57,22 +63,58 @@ func (s *Service) Ready(ctx context.Context) error { return s.store.Ready(ctx) }
 
 func (s *Service) Languages() []analyzer.Descriptor { return s.registry.Descriptors() }
 
-func (s *Service) Repositories(ctx context.Context, workspace int64) ([]domain.Repo, error) {
-	return s.store.ListRepos(ctx, workspace)
+// Repositories lists a workspace. What GitHub does not let the user read is
+// still listed, without its contents, so that it can be removed.
+func (s *Service) Repositories(ctx context.Context, who Actor) ([]domain.Repo, error) {
+	repos, err := s.store.ListRepos(ctx, who.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	var checks sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i := range repos {
+		checks.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			err := s.checkAccess(ctx, who, repos[i])
+			var known *Error
+			switch {
+			case err == nil:
+				repos[i].Access = domain.AccessOK
+				return
+			case errors.As(err, &known) && known.Code == "no_access":
+				repos[i].Access = domain.AccessDenied
+			default:
+				repos[i].Access = domain.AccessUnknown
+			}
+			repos[i].Revision = nil
+		})
+	}
+	checks.Wait()
+	return repos, nil
 }
 
-func (s *Service) Repository(ctx context.Context, workspace, id int64) (domain.Repo, error) {
-	repo, err := s.store.GetRepo(ctx, workspace, id)
+// Repository returns a repository that who may read. Every operation on the
+// contents of a repository starts here.
+func (s *Service) Repository(ctx context.Context, who Actor, id int64) (domain.Repo, error) {
+	repo, err := s.store.GetRepo(ctx, who.Workspace, id)
 	if errors.Is(err, domain.ErrNotFound) {
-		return repo, missing("repository")
+		return domain.Repo{}, missing("repository")
 	}
-	return repo, err
+	if err != nil {
+		return domain.Repo{}, err
+	}
+	if err := s.checkAccess(ctx, who, repo); err != nil {
+		return domain.Repo{}, err
+	}
+	repo.Access = domain.AccessOK
+	return repo, nil
 }
 
 // AddLocalRepository registers a repository on the server's own disk.
-func (s *Service) AddLocalRepository(ctx context.Context, workspace int64, path string) (domain.Repo, error) {
-	if len(s.localRoots) == 0 {
-		return domain.Repo{}, invalid("local_sources_disabled", "this server does not index local directories")
+func (s *Service) AddLocalRepository(ctx context.Context, who Actor, path string) (domain.Repo, error) {
+	if !s.LocalSources(who) {
+		return domain.Repo{}, invalid("local_sources_disabled", "you cannot add directories of this server")
 	}
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -85,10 +127,11 @@ func (s *Service) AddLocalRepository(ctx context.Context, workspace int64, path 
 	if _, err := os.Stat(filepath.Join(resolved, ".git")); err != nil {
 		return domain.Repo{}, invalid("not_a_git_repo", "path must be the root of a Git repository")
 	}
-	repo, err := s.store.CreateRepo(ctx, workspace, domain.ProviderLocal, resolved, filepath.Base(resolved))
+	repo, err := s.store.CreateRepo(ctx, who.Workspace, domain.ProviderLocal, resolved, filepath.Base(resolved))
 	if errors.Is(err, domain.ErrConflict) {
 		return repo, conflict("repo_exists", "this repository is already registered")
 	}
+	repo.Access = domain.AccessOK
 	return repo, err
 }
 
@@ -118,8 +161,8 @@ func (s *Service) insideRoots(path string) (string, error) {
 	return "", denied
 }
 
-func (s *Service) DeleteRepository(ctx context.Context, workspace, id int64) error {
-	switch err := s.store.DeleteRepo(ctx, workspace, id); {
+func (s *Service) DeleteRepository(ctx context.Context, who Actor, id int64) error {
+	switch err := s.store.DeleteRepo(ctx, who.Workspace, id); {
 	case errors.Is(err, domain.ErrNotFound):
 		return missing("repository")
 	case errors.Is(err, domain.ErrBusy):
@@ -129,35 +172,52 @@ func (s *Service) DeleteRepository(ctx context.Context, workspace, id int64) err
 	}
 }
 
-func (s *Service) StartIndex(ctx context.Context, workspace, id int64, mode domain.IndexMode) (domain.IndexJob, error) {
+// StartIndex queues an index run. A ref switches a GitHub repository to another
+// branch or commit; an empty one keeps the current choice.
+func (s *Service) StartIndex(ctx context.Context, who Actor, id int64, mode domain.IndexMode, ref string) (domain.IndexJob, error) {
 	if mode == "" {
 		mode = domain.IndexIncremental
 	}
 	if mode != domain.IndexIncremental && mode != domain.IndexFull {
 		return domain.IndexJob{}, invalid("invalid_mode", "mode must be incremental or full")
 	}
-	repo, err := s.Repository(ctx, workspace, id)
+	repo, err := s.Repository(ctx, who, id)
 	if err != nil {
 		return domain.IndexJob{}, err
 	}
-	job, err := s.store.EnqueueJob(ctx, repo.ID, mode)
+	if repo.Provider == domain.ProviderLocal {
+		if ref != "" {
+			return domain.IndexJob{}, invalid("ref_not_supported", "a local repository is indexed as it is on disk")
+		}
+	} else if ref == "" {
+		ref = repo.Ref
+	} else if err := s.checkRefExists(ctx, who, repo.Path, ref); err != nil {
+		return domain.IndexJob{}, err
+	}
+	job, err := s.store.EnqueueJobFor(ctx, repo.ID, mode, ref)
 	if errors.Is(err, domain.ErrBusy) {
 		return job, conflict("repo_busy", "an index job is already queued or running for this repository")
 	}
 	return job, err
 }
 
-func (s *Service) Job(ctx context.Context, workspace, id int64) (domain.IndexJob, error) {
-	job, err := s.store.GetJob(ctx, workspace, id)
+func (s *Service) Job(ctx context.Context, who Actor, id int64) (domain.IndexJob, error) {
+	job, err := s.store.GetJob(ctx, who.Workspace, id)
 	if errors.Is(err, domain.ErrNotFound) {
-		return job, missing("index job")
+		return domain.IndexJob{}, missing("index job")
 	}
-	return job, err
+	if err != nil {
+		return domain.IndexJob{}, err
+	}
+	if _, err := s.Repository(ctx, who, job.RepoID); err != nil {
+		return domain.IndexJob{}, err
+	}
+	return job, nil
 }
 
 // IndexStatus returns the latest job, or nil when the repository has none.
-func (s *Service) IndexStatus(ctx context.Context, workspace, id int64) (*domain.IndexJob, error) {
-	repo, err := s.Repository(ctx, workspace, id)
+func (s *Service) IndexStatus(ctx context.Context, who Actor, id int64) (*domain.IndexJob, error) {
+	repo, err := s.Repository(ctx, who, id)
 	if err != nil {
 		return nil, err
 	}
@@ -168,8 +228,8 @@ func (s *Service) IndexStatus(ctx context.Context, workspace, id int64) (*domain
 	return &job, err
 }
 
-func (s *Service) Revisions(ctx context.Context, workspace, id int64) ([]domain.Revision, error) {
-	repo, err := s.Repository(ctx, workspace, id)
+func (s *Service) Revisions(ctx context.Context, who Actor, id int64) ([]domain.Revision, error) {
+	repo, err := s.Repository(ctx, who, id)
 	if err != nil {
 		return nil, err
 	}
@@ -179,13 +239,13 @@ func (s *Service) Revisions(ctx context.Context, workspace, id int64) ([]domain.
 // Target selects what a query reads. An empty revision means the current one;
 // otherwise it is a revision ID or at least seven characters of a commit.
 type Target struct {
-	Workspace  int64
+	Who        Actor
 	Repository int64
 	Revision   string
 }
 
 func (s *Service) revision(ctx context.Context, t Target) (domain.Revision, error) {
-	repo, err := s.Repository(ctx, t.Workspace, t.Repository)
+	repo, err := s.Repository(ctx, t.Who, t.Repository)
 	if err != nil {
 		return domain.Revision{}, err
 	}

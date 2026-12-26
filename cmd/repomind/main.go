@@ -25,6 +25,7 @@ import (
 	"repomind/internal/api"
 	"repomind/internal/config"
 	"repomind/internal/domain"
+	"repomind/internal/github"
 	"repomind/internal/indexer"
 	"repomind/internal/jobs"
 	"repomind/internal/sandbox"
@@ -132,10 +133,18 @@ func newWorker(ctx context.Context, cfg config.Config, store *postgres.Store, lo
 		return nil, err
 	}
 	log.Info("analysis sandbox verified", "sandbox", box.Name())
-	return jobs.NewWorker(store, indexer.New(indexer.Options{
+	worker := jobs.NewWorker(store, indexer.New(indexer.Options{
 		Store: store, Registry: newRegistry(), Sandbox: box,
 		MaxFileBytes: cfg.MaxFileBytes, Workers: cfg.Workers, KeepRevisions: cfg.KeepRevisions,
-	}), log), nil
+	}), log)
+	if cfg.GitHub != nil {
+		worker.UseGitHub(newGitHub(cfg.GitHub), github.DefaultLimits(cfg.MaxFileBytes), cfg.DownloadDir)
+	}
+	return worker, nil
+}
+
+func newGitHub(cfg *config.GitHub) *github.Client {
+	return github.New(github.Config{AppID: cfg.AppID, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Key: cfg.Key})
 }
 
 func runServe(ctx context.Context, log *slog.Logger, args []string) error {
@@ -161,7 +170,17 @@ func runServe(ctx context.Context, log *slog.Logger, args []string) error {
 		background.Go(func() { _ = worker.Run(ctx) })
 	}
 	svc := service.New(store, newRegistry(), cfg.LocalRoots)
-	return listen(ctx, log, cfg.Addr, api.New(svc, cfg.WebDir, config.Version, log).Router())
+	signIn := api.SignIn{PublicURL: cfg.PublicURL}
+	if cfg.GitHub == nil {
+		log.Warn("GitHub is not configured: there is no sign-in, and anyone who can reach this server can use it")
+	} else {
+		if err := svc.EnableGitHub(newGitHub(cfg.GitHub), cfg.GitHub.Key); err != nil {
+			return err
+		}
+		signIn.WebhookSecret = cfg.GitHub.WebhookSecret
+		log.Info("sign-in with GitHub is on", "address", cfg.PublicURL, "webhook", signIn.WebhookSecret != "")
+	}
+	return listen(ctx, log, cfg.Addr, api.New(svc, cfg.WebDir, config.Version, log, signIn).Router())
 }
 
 func runWorker(ctx context.Context, log *slog.Logger, _ []string) error {
@@ -220,7 +239,7 @@ func runIndex(ctx context.Context, log *slog.Logger, args []string) error {
 		return err
 	}
 	// Whoever runs this command chose the directory, so it is the allowed root.
-	repo, err := service.New(store, newRegistry(), []string{abs}).AddLocalRepository(ctx, postgres.DefaultWorkspace, abs)
+	repo, err := service.New(store, newRegistry(), []string{abs}).AddLocalRepository(ctx, service.Owner(), abs)
 	var known *service.Error
 	if errors.As(err, &known) && known.Code == "repo_exists" {
 		resolved, linkErr := filepath.EvalSymlinks(abs)

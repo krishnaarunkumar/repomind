@@ -3,7 +3,8 @@ info:
   title: RepoMind API
   version: 0.2.0
   description: >-
-    Codebase intelligence for AI coding agents. There are no accounts yet, so the server must only be
+    Codebase intelligence for AI coding agents. When a GitHub App is configured, people sign in with
+    GitHub and a cookie identifies them; otherwise there are no accounts, and the server must only be
     reachable from the machine it runs on. Queries read one immutable revision, which is the current
     one unless `revision` is given.
 servers:
@@ -50,6 +51,140 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Language"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/session:
+    get:
+      operationId: getSession
+      summary: Who is signed in, and whether that is needed
+      responses:
+        "200":
+          description: Session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/github/login:
+    get:
+      operationId: startSignIn
+      summary: Send the browser to GitHub to sign in
+      responses:
+        "302":
+          description: Redirect
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/github/callback:
+    get:
+      operationId: finishSignIn
+      summary: Where GitHub sends the browser back to
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect to the dashboard, with a session cookie on success
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/auth/logout:
+    post:
+      operationId: signOut
+      summary: End the session
+      responses:
+        "204":
+          description: Signed out
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/github/webhook:
+    post:
+      operationId: receiveWebhook
+      summary: Receive events from GitHub
+      description: A push marks the repositories that follow the branch for a new index run.
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Accepted
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /api/v1/github/repositories:
+    get:
+      operationId: listGitHubRepositories
+      summary: List the repositories the user shared with the GitHub App
+      responses:
+        "200":
+          description: Repositories
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubRepositories"
+        "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/github/branches:
+    get:
+      operationId: listGitHubBranches
+      summary: List the branches of a repository on GitHub
+      parameters:
+        - name: repository
+          in: query
+          required: true
+          description: owner/name, or an address on github.com
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Branches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubBranches"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/jobs/{id}:
     parameters:
       - name: id
@@ -72,6 +207,12 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories:
     get:
       operationId: listRepositories
@@ -89,6 +230,12 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Repository"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
     post:
       operationId: createRepository
       summary: Add a repository
@@ -98,13 +245,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [provider, path]
+              required: [provider]
               properties:
                 provider:
                   $ref: "#/components/schemas/Provider"
+                repository:
+                  type: string
+                  description: For GitHub, owner/name or an address on github.com.
+                ref:
+                  type: string
+                  description: For GitHub, the branch or commit to index. The default branch when omitted.
                 path:
                   type: string
-                  description: Root of a Git repository inside a directory the server allows. Relative paths start at the first allowed directory.
+                  description: For a local repository, its root inside a directory the server allows. Relative paths start at the first allowed directory.
       responses:
         "201":
           description: Repository added
@@ -114,7 +267,17 @@ paths:
                 $ref: "#/components/schemas/Repository"
         "400":
           $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}:
     parameters:
@@ -133,6 +296,12 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
     delete:
       operationId: deleteRepository
       summary: Delete a repository's index
@@ -145,6 +314,14 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/index:
     parameters:
@@ -161,6 +338,9 @@ paths:
               properties:
                 mode:
                   $ref: "#/components/schemas/IndexMode"
+                ref:
+                  type: string
+                  description: Switches a GitHub repository to this branch or commit.
       responses:
         "202":
           description: Job queued
@@ -173,6 +353,14 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/index-status:
     parameters:
@@ -197,6 +385,12 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/revisions:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -219,6 +413,12 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/diagnostics:
     parameters:
@@ -246,6 +446,12 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/symbols:
     parameters:
@@ -289,6 +495,12 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/symbols/{symbol}:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -314,6 +526,12 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/graph:
     parameters:
@@ -361,6 +579,12 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/folders:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -381,6 +605,12 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/folders/evidence:
     parameters:
@@ -415,6 +645,12 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/impact:
     parameters:
@@ -456,6 +692,14 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/search:
     parameters:
@@ -499,6 +743,12 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
 components:
   parameters:
@@ -585,7 +835,7 @@ components:
             type: string
     Provider:
       type: string
-      enum: [local]
+      enum: [local, github]
     IndexMode:
       type: string
       enum: [full, incremental]
@@ -634,9 +884,67 @@ components:
           type: array
           items:
             type: string
+    Session:
+      type: object
+      required: [sign_in_required, user, local_sources]
+      properties:
+        sign_in_required:
+          type: boolean
+        user:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/User"
+        local_sources:
+          type: boolean
+          description: Whether this user may add directories of the server.
+    User:
+      type: object
+      required: [login, name]
+      properties:
+        login:
+          type: string
+        name:
+          type: string
+    GitHubRepositories:
+      type: object
+      required: [repositories, truncated, install_url]
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubRepository"
+        truncated:
+          type: boolean
+        install_url:
+          type: string
+          description: Page on GitHub to choose which repositories the app may read.
+    GitHubRepository:
+      type: object
+      required: [full_name, private, default_branch, added]
+      properties:
+        full_name:
+          type: string
+        private:
+          type: boolean
+        default_branch:
+          type: string
+        added:
+          type: boolean
+    GitHubBranches:
+      type: object
+      required: [branches, default_branch, truncated]
+      properties:
+        branches:
+          type: array
+          items:
+            type: string
+        default_branch:
+          type: string
+        truncated:
+          type: boolean
     Repository:
       type: object
-      required: [id, provider, path, name, status, created_at, revision]
+      required: [id, provider, path, name, ref, private, access, status, created_at, revision]
       properties:
         id:
           type: integer
@@ -647,6 +955,15 @@ components:
           type: string
         name:
           type: string
+        ref:
+          type: string
+          description: The branch or commit that is indexed. Empty for a local repository.
+        private:
+          type: boolean
+        access:
+          type: string
+          description: Whether the user may read it on GitHub. Without access, revision is null. Unknown means that GitHub could not be asked.
+          enum: [ok, denied, unknown]
         status:
           type: string
           enum: [registered, indexing, ready, error]

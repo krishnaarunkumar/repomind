@@ -67,22 +67,41 @@ func New(opts Options) *Service {
 // changed. It may be called from several goroutines, but never concurrently.
 type Progress func(phase string, done, total, changed int)
 
-// Index builds and publishes a snapshot of repo. The previous snapshot stays
-// current until the new one is complete.
+// Source is where the files of a repository are during an index run.
+type Source struct {
+	Dir string
+	// Commit is the revision the files belong to, or empty when unknown.
+	Commit string
+}
+
+// Index reads a repository from its own directory.
 func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.IndexMode, progress Progress) (domain.IndexSummary, error) {
+	return s.IndexSource(ctx, repo, Source{Dir: repo.Path, Commit: headCommit(repo.Path)}, mode, progress)
+}
+
+// Wanted reports whether an index run reads a file. A download leaves out the
+// rest.
+func (s *Service) Wanted(path string) bool {
+	_, ok := s.opts.Registry.Extensions()[strings.ToLower(filepath.Ext(path))]
+	return ok || path == "go.mod"
+}
+
+// IndexSource builds and publishes a snapshot of repo. The previous snapshot
+// stays current until the new one is complete.
+func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Source, mode domain.IndexMode, progress Progress) (domain.IndexSummary, error) {
 	started := time.Now()
 	if progress == nil {
 		progress = func(string, int, int, int) {}
 	}
 	summary := domain.IndexSummary{RepoID: repo.ID, Mode: mode}
 	progress("scanning", 0, 0, 0)
-	modulePath, _ := readModulePath(repo.Path) // Absent in most repositories.
-	scan, err := s.scanner.Scan(ctx, repo.Path, scanner.Options{MaxFileBytes: s.opts.MaxFileBytes, Extensions: s.opts.Registry.Extensions()})
+	modulePath, _ := readModulePath(source.Dir) // Absent in most repositories.
+	scan, err := s.scanner.Scan(ctx, source.Dir, scanner.Options{MaxFileBytes: s.opts.MaxFileBytes, Extensions: s.opts.Registry.Extensions()})
 	if err != nil {
 		return summary, fmt.Errorf("scan repository: %w", err)
 	}
 	summary.FilesTotal = len(scan.Files)
-	summary.Commit = headCommit(repo.Path)
+	summary.Commit = source.Commit
 	if summary.FilesRemoved, err = s.countRemoved(ctx, repo, scan.Files); err != nil {
 		return summary, err
 	}

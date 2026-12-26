@@ -7,10 +7,13 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"repomind/internal/domain"
+	"repomind/internal/github"
 	"repomind/internal/indexer"
 	"repomind/internal/store/postgres"
 )
@@ -27,6 +30,15 @@ type Worker struct {
 	store   *postgres.Store
 	indexer *indexer.Service
 	log     *slog.Logger
+	github  *github.Client
+	limits  github.Limits
+	workDir string
+}
+
+// UseGitHub lets the worker index GitHub repositories. Downloads go into
+// workDir and are removed after each job.
+func (w *Worker) UseGitHub(client *github.Client, limits github.Limits, workDir string) {
+	w.github, w.limits, w.workDir = client, limits, workDir
 }
 
 func NewWorker(store *postgres.Store, ix *indexer.Service, log *slog.Logger) *Worker {
@@ -38,7 +50,11 @@ func NewWorker(store *postgres.Store, ix *indexer.Service, log *slog.Logger) *Wo
 // the queue.
 func (w *Worker) Run(ctx context.Context) error {
 	w.log.Info("worker started", "worker", w.id)
+	w.removeLeftovers()
 	for ctx.Err() == nil {
+		if err := w.store.EnqueuePushed(ctx); err != nil && ctx.Err() == nil {
+			w.log.Error("could not queue pushed repositories", "error", err)
+		}
 		job, err := w.store.ClaimJob(ctx, w.id)
 		if err == nil {
 			_, _ = w.execute(ctx, job) // The outcome is recorded on the job.
@@ -133,7 +149,7 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 	}
 	var last time.Time
 	lastPhase := ""
-	return w.indexer.Index(ctx, repo, job.Mode, func(phase string, done, total, changed int) {
+	progress := func(phase string, done, total, changed int) {
 		if phase == lastPhase && done != total && time.Since(last) < progressInterval {
 			return
 		}
@@ -141,7 +157,49 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 		if err := w.store.UpdateJob(ctx, job.ID, w.id, phase, done, total, changed); err != nil && ctx.Err() == nil {
 			w.log.Warn("could not record progress", "job", job.ID, "error", err)
 		}
-	})
+	}
+	if repo.Provider == domain.ProviderLocal {
+		return w.indexer.Index(ctx, repo, job.Mode, progress)
+	}
+	if w.github == nil {
+		return domain.IndexSummary{}, errors.New("GitHub is not set up on this worker")
+	}
+	progress("downloading", 0, 0, 0)
+	dir, err := os.MkdirTemp(w.workDir, downloadPrefix)
+	if err != nil {
+		return domain.IndexSummary{}, err
+	}
+	defer os.RemoveAll(dir)
+	commit, err := w.github.Download(ctx, repo.Path, repo.GitHubID, repo.Ref, dir, w.indexer.Wanted, w.limits)
+	if err != nil {
+		return domain.IndexSummary{}, err
+	}
+	return w.indexer.IndexSource(ctx, repo, indexer.Source{Dir: dir, Commit: commit}, job.Mode, progress)
+}
+
+const downloadPrefix = "repomind-source-"
+
+// removeLeftovers deletes source code that a killed worker could not. Another
+// worker may be using the same directory, so only what is older than any job
+// can be is removed.
+func (w *Worker) removeLeftovers() {
+	if w.workDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(w.workDir)
+	if err != nil {
+		w.log.Warn("could not look for old downloads", "error", err)
+		return
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !strings.HasPrefix(e.Name(), downloadPrefix) || time.Since(info.ModTime()) < 2*jobTimeout {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(w.workDir, e.Name())); err != nil {
+			w.log.Warn("could not remove an old download", "error", err)
+		}
+	}
 }
 
 func (w *Worker) restoreStatus(ctx context.Context, job domain.IndexJob, log *slog.Logger) {

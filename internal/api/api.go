@@ -14,7 +14,6 @@ import (
 
 	"repomind/internal/domain"
 	"repomind/internal/service"
-	"repomind/internal/store/postgres"
 )
 
 type Server struct {
@@ -22,11 +21,14 @@ type Server struct {
 	webDir  string
 	version string
 	log     *slog.Logger
+	signIn  SignIn
 }
 
-func New(svc *service.Service, webDir, version string, log *slog.Logger) *Server {
-	return &Server{service: svc, webDir: webDir, version: version, log: log}
+func New(svc *service.Service, webDir, version string, log *slog.Logger, signIn SignIn) *Server {
+	return &Server{service: svc, webDir: webDir, version: version, log: log, signIn: signIn}
 }
+
+const webhookPath = "/api/v1/github/webhook"
 
 type errorEnvelope struct {
 	Error apiError `json:"error"`
@@ -53,6 +55,7 @@ func (s *Server) respond(c *gin.Context, status int, body any, err error) {
 	case errors.As(err, &known):
 		codes := map[service.Kind]int{
 			service.KindInvalid: http.StatusBadRequest, service.KindNotFound: http.StatusNotFound, service.KindConflict: http.StatusConflict,
+			service.KindUnauthorized: http.StatusUnauthorized, service.KindUnavailable: http.StatusBadGateway,
 		}
 		fail(c, codes[known.Kind], known.Code, known.Message)
 	case c.Request.Context().Err() != nil:
@@ -67,8 +70,13 @@ func (s *Server) Router() *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
+	sameSite := http.NewCrossOriginProtection()
 	r.Use(func(c *gin.Context) {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+		most := int64(1 << 20)
+		if c.Request.URL.Path == webhookPath {
+			most = 25 << 20 // GitHub's own limit.
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, most)
 		h := c.Writer.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
@@ -76,6 +84,11 @@ func (s *Server) Router() *gin.Engine {
 		// The dashboard loads nothing from other hosts. Styles are set inline by
 		// the graph and menu libraries.
 		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'none'")
+		// Another website must not be able to use a visitor's session.
+		if err := sameSite.Check(c.Request); err != nil {
+			fail(c, http.StatusForbidden, "cross_site_request", "this request came from another website")
+			return
+		}
 		c.Next()
 	})
 	r.GET("/healthz", func(c *gin.Context) {
@@ -83,8 +96,18 @@ func (s *Server) Router() *gin.Engine {
 	})
 	r.GET("/readyz", s.ready)
 
-	v1 := r.Group("/api/v1")
+	v1 := r.Group("/api/v1", newLimiter(1200).handle)
 	v1.GET("/languages", s.languages)
+	v1.GET("/session", s.getSession)
+	v1.POST("/github/webhook", s.receiveWebhook)
+	signIn := v1.Group("/auth", newLimiter(30).handle)
+	signIn.GET("/github/login", s.startSignIn)
+	signIn.GET("/github/callback", s.finishSignIn)
+	signIn.POST("/logout", s.signOut)
+
+	v1 = v1.Group("", s.authenticate)
+	v1.GET("/github/repositories", s.listGitHubRepositories)
+	v1.GET("/github/branches", s.listGitHubBranches)
 	v1.GET("/jobs/:id", s.getJob)
 	v1.GET("/repositories", s.listRepositories)
 	v1.POST("/repositories", s.createRepository)
@@ -115,10 +138,6 @@ func (s *Server) ready(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ready", "version": s.version})
 }
 
-// workspace is the tenant a request acts for. Accounts will replace the fixed
-// value; every service call already requires one.
-func workspace(*gin.Context) int64 { return postgres.DefaultWorkspace }
-
 func pathID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -130,7 +149,7 @@ func pathID(c *gin.Context) (int64, bool) {
 
 func target(c *gin.Context) (service.Target, bool) {
 	id, ok := pathID(c)
-	return service.Target{Workspace: workspace(c), Repository: id, Revision: c.Query("revision")}, ok
+	return service.Target{Who: actor(c), Repository: id, Revision: c.Query("revision")}, ok
 }
 
 func queryInt(c *gin.Context, name string, fallback int) (int, bool) {
@@ -159,36 +178,44 @@ func (s *Server) languages(c *gin.Context) {
 }
 
 func (s *Server) listRepositories(c *gin.Context) {
-	repos, err := s.service.Repositories(c.Request.Context(), workspace(c))
+	repos, err := s.service.Repositories(c.Request.Context(), actor(c))
 	s.respond(c, http.StatusOK, gin.H{"repositories": repos}, err)
 }
 
 func (s *Server) createRepository(c *gin.Context) {
 	var body struct {
-		Provider domain.Provider `json:"provider"`
-		Path     string          `json:"path"`
+		Provider   domain.Provider `json:"provider"`
+		Path       string          `json:"path"`
+		Repository string          `json:"repository"`
+		Ref        string          `json:"ref"`
 	}
 	if !bindBody(c, &body) {
 		return
 	}
-	if body.Provider != domain.ProviderLocal {
-		fail(c, http.StatusBadRequest, "invalid_provider", "provider must be local")
+	var repo domain.Repo
+	var err error
+	switch body.Provider {
+	case domain.ProviderLocal:
+		repo, err = s.service.AddLocalRepository(c.Request.Context(), actor(c), body.Path)
+	case domain.ProviderGitHub:
+		repo, err = s.service.AddGitHubRepository(c.Request.Context(), actor(c), body.Repository, body.Ref)
+	default:
+		fail(c, http.StatusBadRequest, "invalid_provider", "provider must be local or github")
 		return
 	}
-	repo, err := s.service.AddLocalRepository(c.Request.Context(), workspace(c), body.Path)
 	s.respond(c, http.StatusCreated, repo, err)
 }
 
 func (s *Server) getRepository(c *gin.Context) {
 	if id, ok := pathID(c); ok {
-		repo, err := s.service.Repository(c.Request.Context(), workspace(c), id)
+		repo, err := s.service.Repository(c.Request.Context(), actor(c), id)
 		s.respond(c, http.StatusOK, repo, err)
 	}
 }
 
 func (s *Server) deleteRepository(c *gin.Context) {
 	if id, ok := pathID(c); ok {
-		s.respond(c, http.StatusNoContent, nil, s.service.DeleteRepository(c.Request.Context(), workspace(c), id))
+		s.respond(c, http.StatusNoContent, nil, s.service.DeleteRepository(c.Request.Context(), actor(c), id))
 	}
 }
 
@@ -199,31 +226,32 @@ func (s *Server) startIndex(c *gin.Context) {
 	}
 	var body struct {
 		Mode domain.IndexMode `json:"mode"`
+		Ref  string           `json:"ref"`
 	}
 	if c.Request.ContentLength != 0 && !bindBody(c, &body) {
 		return
 	}
-	job, err := s.service.StartIndex(c.Request.Context(), workspace(c), id, body.Mode)
+	job, err := s.service.StartIndex(c.Request.Context(), actor(c), id, body.Mode, body.Ref)
 	s.respond(c, http.StatusAccepted, job, err)
 }
 
 func (s *Server) getJob(c *gin.Context) {
 	if id, ok := pathID(c); ok {
-		job, err := s.service.Job(c.Request.Context(), workspace(c), id)
+		job, err := s.service.Job(c.Request.Context(), actor(c), id)
 		s.respond(c, http.StatusOK, job, err)
 	}
 }
 
 func (s *Server) indexStatus(c *gin.Context) {
 	if id, ok := pathID(c); ok {
-		job, err := s.service.IndexStatus(c.Request.Context(), workspace(c), id)
+		job, err := s.service.IndexStatus(c.Request.Context(), actor(c), id)
 		s.respond(c, http.StatusOK, gin.H{"job": job}, err)
 	}
 }
 
 func (s *Server) listRevisions(c *gin.Context) {
 	if id, ok := pathID(c); ok {
-		revisions, err := s.service.Revisions(c.Request.Context(), workspace(c), id)
+		revisions, err := s.service.Revisions(c.Request.Context(), actor(c), id)
 		s.respond(c, http.StatusOK, gin.H{"revisions": revisions}, err)
 	}
 }
