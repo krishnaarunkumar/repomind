@@ -399,9 +399,18 @@ func (s *Server) serveStatic(c *gin.Context) {
 	rel, err := filepath.Rel(s.webDir, full)
 	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && clean != "" {
 		if info, statErr := os.Stat(full); statErr == nil && !info.IsDir() {
+			// The build puts a hash in the name of each asset, so its content never changes.
+			if strings.HasPrefix(clean, "assets/") {
+				c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				c.Header("Cache-Control", "no-cache")
+			}
 			c.File(full)
 			return
 		}
 	}
+	// The page names the current assets. A browser must ask whether it changed, or it
+	// keeps showing the old dashboard after an update.
+	c.Header("Cache-Control", "no-cache")
 	c.File(indexPath)
 }
