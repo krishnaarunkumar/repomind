@@ -17,7 +17,7 @@ flowchart TD
     W <-->|socket on a shared volume| AN
 ```
 
-- [Dockerfile](../../Dockerfile) builds two images. `app` contains only our program and the dashboard, 28 MB, without a shell.
+- [Dockerfile](../../Dockerfile) builds two images. `app` contains only our program and the dashboard, 29 MB, without a shell.
   `analyzer` adds the programs that
   read each language, 850 MB. Each is built in its own stage, and only the result is copied.
 - [compose.yaml](../../compose.yaml) describes the services, networks and volumes.
