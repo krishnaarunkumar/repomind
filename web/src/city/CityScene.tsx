@@ -32,9 +32,14 @@ interface Props {
   describe: (path: string) => string;
   paint: (path: string) => Paint;
   arcs: Arc[];
+  hasLabel: (path: string) => boolean;
   selected?: string;
   openLink?: string;
+  /** The ground differs, so that it is clear whether this is the city or the inside of a building. */
+  inside: boolean;
+  label: string;
   onSelect: (path?: string) => void;
+  onEnter?: (path: string) => void;
   onHover: (path?: string) => void;
   onOpenLink: (link: FolderLink) => void;
   /** Receives a function that makes buildings jump. */
@@ -58,8 +63,9 @@ function Tree({ x, y, scale = 1 }: { x: number; y: number; scale?: number }) {
   );
 }
 
-const Ground = memo(function Ground({ size, plots }: { size: number; plots: Plot[] }) {
+const Ground = memo(function Ground({ size, plots, inside }: { size: number; plots: Plot[]; inside: boolean }) {
   const edge = 0.68;
+  const [floor, left, right] = inside ? ['#fff3d1', '#e8c777', '#cfa955'] : ['#ffcdb1', '#dd8f75', '#c97b62'];
   const [n, e, s, w] = [at(-edge, -edge), at(size - 1 + edge, -edge), at(size - 1 + edge, size - 1 + edge), at(-edge, size - 1 + edge)];
   const taken = new Set(plots.map((plot) => `${plot.x},${plot.y}`));
   const parks: [number, number][] = [];
@@ -67,9 +73,9 @@ const Ground = memo(function Ground({ size, plots }: { size: number; plots: Plot
   const streets = Array.from({ length: size - 1 }, (_, i) => i + 0.5);
   return (
     <g>
-      <path d={`M${w}L${s}v26L${w[0]} ${w[1] + 26}z`} fill="#dd8f75" />
-      <path d={`M${s}L${e}v26L${s[0]} ${s[1] + 26}z`} fill="#c97b62" />
-      <path d={`M${n}L${e}L${s}L${w}z`} fill="#ffcdb1" />
+      <path d={`M${w}L${s}v26L${w[0]} ${w[1] + 26}z`} fill={left} />
+      <path d={`M${s}L${e}v26L${s[0]} ${s[1] + 26}z`} fill={right} />
+      <path d={`M${n}L${e}L${s}L${w}z`} fill={floor} />
       <g stroke="#fff" strokeWidth="9" opacity="0.7">
         {streets.map((i) => (
           <path key={i} d={`M${at(i, -edge)}L${at(i, size - 1 + edge)}M${at(-edge, i)}L${at(size - 1 + edge, i)}`} />
@@ -132,7 +138,7 @@ export function CityScene(props: Props) {
       viewBox={`${-side} ${top} ${side * 2} ${bottom - top}`}
       className="block size-full select-none"
       role="group"
-      aria-label="City map of the source folders"
+      aria-label={props.label}
       onClick={() => props.onSelect(undefined)}
     >
       <defs>
@@ -140,7 +146,7 @@ export function CityScene(props: Props) {
           <rect x="5" y="7" width="9" height="10" rx="1" fill="#fff" />
         </pattern>
       </defs>
-      <Ground size={size} plots={plots} />
+      <Ground size={size} plots={plots} inside={props.inside} />
       {plots.map((plot) => {
         const [x, y] = at(plot.x, plot.y);
         const { roof, walls = roof, sunk } = paint(plot.path);
@@ -153,7 +159,8 @@ export function CityScene(props: Props) {
             tabIndex={0}
             aria-pressed={plot.path === selected}
             aria-label={props.describe(plot.path)}
-            data-folder={plot.path}
+            data-place={plot.path}
+            onDoubleClick={() => props.onEnter?.(plot.path)}
             onClick={(event) => {
               event.stopPropagation();
               props.onSelect(plot.path === selected ? undefined : plot.path);
@@ -235,7 +242,7 @@ export function CityScene(props: Props) {
       <g className="pointer-events-none" textAnchor="middle" fontWeight="700" aria-hidden>
         {plots.map((plot) => {
           const [x, y] = at(plot.x, plot.y);
-          if (paint(plot.path).sunk) return null;
+          if (paint(plot.path).sunk || !props.hasLabel(plot.path)) return null;
           const label = short(props.name(plot.path));
           const main = plot.path === selected;
           return (

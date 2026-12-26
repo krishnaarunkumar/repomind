@@ -15,7 +15,7 @@ export function Skyline({ repo }: { repo: Repo }) {
   const { data } = useQuery(foldersQuery(repo));
   const houses = useMemo(() => {
     if (!data) return [];
-    const model = buildModel(data);
+    const model = buildModel(data.folders, data.links);
     const largest = [...data.folders].sort((a, b) => b.lines - a.lines).slice(0, 16);
     const tallest = Math.max(1, largest[0]?.lines ?? 1);
     return largest

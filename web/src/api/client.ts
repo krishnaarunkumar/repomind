@@ -24,6 +24,9 @@ export type GraphEdge = Schemas['GraphEdge'];
 export type Folder = Schemas['Folder'];
 export type FolderLink = Schemas['FolderLink'];
 export type FolderMap = Schemas['FolderMap'];
+export type FolderEvidence = Schemas['FolderEvidence'];
+export type SourceFile = Schemas['SourceFile'];
+export type FileSymbol = Schemas['FileSymbol'];
 export type GraphData = Schemas['GraphData'];
 
 export class ApiError extends Error {
@@ -90,6 +93,10 @@ export const api = {
     query: { symbol?: string; depth?: number; confidence?: 'all' | Confidence; limit?: number },
   ) => unwrap(client.GET('/api/v1/repositories/{id}/graph', { params: { ...repository(id), query } })),
   getFolders: (id: number) => unwrap(client.GET('/api/v1/repositories/{id}/folders', { params: repository(id) })),
+  getFiles: (id: number, folder: string) => unwrap(client.GET('/api/v1/repositories/{id}/files', { params: { ...repository(id), query: { folder } } })),
+  getFileEvidence: (id: number, source: string, target: string) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/files/evidence', { params: { ...repository(id), query: { source, target } } })),
+  getFileSymbols: (id: number, path: string) => unwrap(client.GET('/api/v1/repositories/{id}/files/symbols', { params: { ...repository(id), query: { path } } })),
   getFolderEvidence: (id: number, source: string, target: string) =>
     unwrap(client.GET('/api/v1/repositories/{id}/folders/evidence', { params: { ...repository(id), query: { source, target } } })),
   getImpact: (id: number, symbol: string, direction: ImpactDirection, depth: number) =>

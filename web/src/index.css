@@ -127,6 +127,13 @@
     background-position: top center;
     background-repeat: round;
   }
+  .city-zoom {
+    transition: transform 0.42s cubic-bezier(0.6, 0, 0.9, 0.5), opacity 0.42s ease-in;
+  }
+  .city-zoom.entering {
+    transform: scale(3.2);
+    opacity: 0;
+  }
   .city-clouds i {
     position: absolute;
     top: 9%;
