@@ -9,12 +9,24 @@ type Hunk struct {
 	Old, OldCount, New, NewCount int
 }
 
+// Blank reports for each line of a text, counted from 1, whether it is empty.
+func Blank(text []byte) map[int]bool {
+	out := make(map[int]bool)
+	for i, line := range split(text) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			out[i+1] = true
+		}
+	}
+	return out
+}
+
 const maxEdits = 4000
 
 // Lines compares two texts line by line. Windows line ends make no difference.
 // Two very different texts give one large hunk.
 func Lines(old, now []byte) []Hunk {
 	a, b := split(old), split(now)
+	allA, allB := a, b
 	start := 0
 	for start < len(a) && start < len(b) && bytes.Equal(a[start], b[start]) {
 		start++
@@ -49,7 +61,54 @@ func Lines(old, now []byte) []Hunk {
 		}
 		i, j = p[0]+1, p[1]+1
 	}
+	for n := range out {
+		h := &out[n]
+		low, high := 0, len(allB)
+		switch {
+		case h.OldCount == 0:
+			if n > 0 {
+				low = out[n-1].New + max(out[n-1].NewCount, 1) - 1
+			}
+			if n+1 < len(out) {
+				high = out[n+1].New - 1
+			}
+			k := slide(allB, h.New-1, h.New-1+h.NewCount, low, high)
+			h.New, h.Old = h.New+k, h.Old+k
+		case h.NewCount == 0:
+			high = len(allA)
+			if n > 0 {
+				low = out[n-1].Old + max(out[n-1].OldCount, 1) - 1
+			}
+			if n+1 < len(out) {
+				high = out[n+1].Old - 1
+			}
+			k := slide(allA, h.Old-1, h.Old-1+h.OldCount, low, high)
+			h.New, h.Old = h.New+k, h.Old+k
+		}
+	}
 	return out
+}
+
+// slide moves added or removed lines from..to up or down, when the text stays
+// the same, so that they begin at an empty line or after one. A new function
+// then starts with itself and not with the last brace of the one before.
+func slide(lines [][]byte, from, to, low, high int) int {
+	empty := func(n int) bool { return n < 0 || n >= len(lines) || len(bytes.TrimSpace(lines[n])) == 0 }
+	good := func(k int) bool { return empty(from+k-1) || empty(from+k) }
+	if good(0) {
+		return 0
+	}
+	for k := 1; from-k >= low && bytes.Equal(lines[from-k], lines[to-k]); k++ {
+		if good(-k) {
+			return -k
+		}
+	}
+	for k := 1; to+k <= high && bytes.Equal(lines[from+k-1], lines[to+k-1]); k++ {
+		if good(k) {
+			return k
+		}
+	}
+	return 0
 }
 
 func split(text []byte) [][]byte {

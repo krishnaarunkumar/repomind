@@ -200,7 +200,7 @@ func TestLines(t *testing.T) {
 	for range 3000 {
 		var a, b []string
 		for range r.IntN(12) {
-			a = append(a, string(rune('a'+r.IntN(4))))
+			a = append(a, []string{"a", "b", "c", ""}[r.IntN(4)])
 		}
 		for _, s := range a {
 			switch r.IntN(5) {
@@ -238,6 +238,13 @@ func TestLines(t *testing.T) {
 		if changed > len(a)+len(b) {
 			t.Fatalf("%d changed lines", changed)
 		}
+	}
+	a := "f {\n x\n}\n\ng {\n x\n}\n"
+	if h := Lines([]byte(a), []byte("f {\n x\n}\n\nnew {\n x\n}\n\ng {\n x\n}\n")); len(h) != 1 || h[0].NewCount != 4 || h[0].New != 4 && h[0].New != 5 {
+		t.Fatalf("a new function: %v", h)
+	}
+	if h := Lines([]byte(a), []byte("f {\n x\n}\n")); len(h) != 1 || h[0].Old != 4 || h[0].OldCount != 4 {
+		t.Fatalf("a removed function: %v", h)
 	}
 	if h := Lines([]byte("a\r\nb\r\n"), []byte("a\nb\n")); len(h) != 0 {
 		t.Fatalf("Windows line ends count as a change: %v", h)

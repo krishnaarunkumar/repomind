@@ -108,7 +108,18 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
     },
   },
   {
-    selector: 'edge[confidence = "probable"]',
+    // As in class diagrams: an open arrow points at the type that is extended.
+    selector: 'edge[kind = "inherits"], edge[kind = "implements"]',
+    style: {
+      'line-color': '#14804f',
+      'target-arrow-color': '#14804f',
+      'target-arrow-fill': 'hollow',
+      'arrow-scale': 1.2,
+      width: 1.8,
+    },
+  },
+  {
+    selector: 'edge[confidence = "probable"][kind = "calls"]',
     style: {
       'line-style': 'dashed',
       'line-dash-pattern': [5, 4],
@@ -117,6 +128,10 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
       width: 1.6,
       opacity: 0.9,
     },
+  },
+  {
+    selector: 'edge[confidence = "probable"][kind != "calls"]',
+    style: { 'line-style': 'dashed', 'line-dash-pattern': [5, 4] },
   },
   {
     selector: 'node:active',
@@ -567,6 +582,9 @@ export function GraphPage() {
             </span>
             <span className="legend-item">
               <i className="legend-line probable" /> Probable call
+            </span>
+            <span className="legend-item">
+              <i className="inline-block h-0.5 w-5 rounded bg-success" /> Extends or implements
             </span>
           </div>
 

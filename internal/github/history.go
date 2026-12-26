@@ -20,6 +20,7 @@ import (
 type FileChange struct {
 	domain.CommitFile
 	Hunks []gitread.Hunk
+	Blank map[int]bool // Added lines without text.
 }
 
 type apiFile struct {
@@ -96,7 +97,7 @@ func (c *Client) Compare(ctx context.Context, token, fullName, base, head string
 	for _, f := range out.Files {
 		change := FileChange{CommitFile: f.change()}
 		if f.Patch != nil {
-			change.Hunks = hunks(*f.Patch)
+			change.Hunks, change.Blank = hunks(*f.Patch)
 		} else if change.Status == "renamed" {
 			change.Hunks = []gitread.Hunk{}
 		}
@@ -118,7 +119,8 @@ func (c *Client) Parent(ctx context.Context, token, fullName, commit string) (st
 }
 
 // hunks reads the changed lines of a patch, without the lines around them.
-func hunks(patch string) []gitread.Hunk {
+func hunks(patch string) ([]gitread.Hunk, map[int]bool) {
+	blank := make(map[int]bool)
 	out := []gitread.Hunk{}
 	old, now := 0, 0
 	var at *gitread.Hunk
@@ -139,7 +141,7 @@ func hunks(patch string) []gitread.Hunk {
 			flush()
 			fields := strings.Fields(line)
 			if len(fields) < 3 {
-				return nil
+				return nil, nil
 			}
 			start := func(s string) int {
 				n, _, _ := strings.Cut(s[1:], ",")
@@ -158,6 +160,7 @@ func hunks(patch string) []gitread.Hunk {
 			old++
 		case strings.HasPrefix(line, "+"):
 			at.NewCount++
+			blank[now] = strings.TrimSpace(line[1:]) == ""
 			now++
 		case strings.HasPrefix(line, "\\"): // No newline at the end of the file.
 		default:
@@ -167,7 +170,7 @@ func hunks(patch string) []gitread.Hunk {
 		}
 	}
 	flush()
-	return out
+	return out, blank
 }
 
 const (

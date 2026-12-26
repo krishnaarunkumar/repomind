@@ -45,7 +45,7 @@ func TestHunksOfPatches(t *testing.T) {
 		if !found {
 			continue
 		}
-		list := hunks(strings.TrimSuffix("@@ "+patch, "\n"))
+		list, _ := hunks(strings.TrimSuffix("@@ "+patch, "\n"))
 		var got []string
 		at := 0
 		for _, h := range list {
@@ -63,7 +63,7 @@ func TestHunksOfPatches(t *testing.T) {
 			t.Fatalf("%q to %q: %+v\n%s", a, b, list, patch)
 		}
 	}
-	if got := hunks("@@ -1,2 +0,0 @@\n-x\n-y"); len(got) != 1 || got[0] != (gitread.Hunk{Old: 1, OldCount: 2, New: 0, NewCount: 0}) {
+	if got, _ := hunks("@@ -1,2 +0,0 @@\n-x\n-y"); len(got) != 1 || got[0] != (gitread.Hunk{Old: 1, OldCount: 2, New: 0, NewCount: 0}) {
 		t.Fatalf("an emptied file: %+v", got)
 	}
 }

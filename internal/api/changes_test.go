@@ -99,6 +99,10 @@ func TestLocalChangesAndHistory(t *testing.T) {
 		t.Fatalf("nothing changed: %+v", r)
 	}
 
+	write("app.py", "import os\n\ndef total(items):\n    result = 0\n    return result\n\ndef old():\n    return 1\n\ndef main():\n    return total([])\n\nclass Cart:\n    size = 1\n\n    def add(self):\n        return total([])\n\n\ndef extra(): pass\n")
+	index()
+	expect(changes("", 200), "modified app.py +3 -0\nadded extra") // Blank lines belong to nothing.
+
 	// Edit without a commit.
 	write("app.py", "import sys\n\ndef total(items):\n    result = 1\n    return result\n\ndef main():\n    return total([])\n\nclass Cart:\n    size = 2\n\n    def add(self):\n        return total([])\n\ndef fresh():\n    pass\n")
 	write("same.py", "def same():\r\n    pass\r\n") // Another line end is no change.

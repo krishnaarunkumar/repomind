@@ -164,5 +164,5 @@ func (g *Graph) limitations(report domain.ImpactReport, downstream bool) []strin
 	if g.unparsedFiles > 0 {
 		out = append(out, fmt.Sprintf("%d file(s) could not be read or parsed and are not covered.", g.unparsedFiles))
 	}
-	return append(out, "Only direct calls and base types are tracked. Functions passed as values (callbacks, route handlers), reflection and calls from other languages are not.")
+	return append(out, "Only direct calls and base types are tracked. Uses of a type in fields, parameters and variables, functions passed as values (callbacks, route handlers), reflection and calls from other languages are not.")
 }

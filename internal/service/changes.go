@@ -48,7 +48,8 @@ type ChangeQuery struct {
 type changedFile struct {
 	domain.ChangedFile
 	hunks []gitread.Hunk
-	whole bool // Every line is new.
+	whole bool         // Every line is new.
+	blank map[int]bool // New lines without text, which belong to nothing.
 }
 
 // comparison is what changed between a base and the indexed files.
@@ -200,7 +201,7 @@ func changedSymbols(symbols []domain.Symbol, f *changedFile) (out []domain.Chang
 		for line := h.New; line <= last; line++ {
 			sym, ok := inner(line, line)
 			if !ok {
-				outside = true
+				outside = outside || !f.blank[line] || h.OldCount > 0
 				continue
 			}
 			if h.OldCount == 0 && sym.StartLine >= h.New && sym.EndLine <= last {
@@ -340,6 +341,7 @@ func (s *Service) compareLocal(ctx context.Context, repo domain.Repo, files []do
 			continue // Only line ends differ.
 		}
 		f.count()
+		f.blank = gitread.Blank(now)
 		sum := sha256.Sum256(now)
 		switch {
 		case hex.EncodeToString(sum[:]) != meta.ContentHash:
@@ -466,7 +468,7 @@ func (s *Service) compareGitHub(ctx context.Context, who Actor, repo domain.Repo
 		if known {
 			language = meta.Language
 		}
-		f := changedFile{ChangedFile: domain.ChangedFile{Path: ch.Path, OldPath: ch.OldPath, Status: ch.Status, Language: language}, hunks: ch.Hunks, whole: ch.Status == "added"}
+		f := changedFile{ChangedFile: domain.ChangedFile{Path: ch.Path, OldPath: ch.OldPath, Status: ch.Status, Language: language}, hunks: ch.Hunks, blank: ch.Blank, whole: ch.Status == "added"}
 		f.count()
 		switch {
 		case ch.Status == "deleted" || f.whole:

@@ -47,6 +47,12 @@ func (s *Store) SaveSnapshot(ctx context.Context, v domain.Revision, snap domain
 		_, err := tx.Exec(ctx, `DELETE FROM analysis_cache WHERE repository_id = $1 AND used_at < now() - $2::interval`, v.RepoID, cacheTTL)
 		return err
 	})
+	if err != nil {
+		return v, err
+	}
+	// Without fresh statistics PostgreSQL expects the new rows not to exist, and
+	// reads them in a way that takes seconds.
+	_, err = s.pool.Exec(ctx, `ANALYZE files, symbols, edges, call_sites, imports`)
 	return v, err
 }
 
