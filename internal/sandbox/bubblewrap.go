@@ -43,6 +43,9 @@ func (b Bubblewrap) Open(ctx context.Context) (Session, error) {
 			args = append(args, "--ro-bind", dir, dir)
 		}
 	}
+	if python := os.Getenv("REPOMIND_PYTHON"); python != "" {
+		args = append(args, "--setenv", "REPOMIND_PYTHON", python)
+	}
 	args = append(args,
 		"--proc", "/proc", "--dev", "/dev", "--dir", "/tmp",
 		"--ro-bind", exe, "/app/repomind", "--remount-ro", "/", "--chdir", "/",

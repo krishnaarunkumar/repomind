@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -83,7 +82,7 @@ func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.Index
 		return summary, fmt.Errorf("scan repository: %w", err)
 	}
 	summary.FilesTotal = len(scan.Files)
-	summary.Commit = gitCommit(ctx, repo.Path)
+	summary.Commit = headCommit(repo.Path)
 	if summary.FilesRemoved, err = s.countRemoved(ctx, repo, scan.Files); err != nil {
 		return summary, err
 	}
@@ -363,20 +362,4 @@ func readModulePath(root string) (string, error) {
 		return "", err
 	}
 	return "", errors.New("module directive not found")
-}
-
-// gitCommit returns the checked-out commit, or nothing outside a repository.
-func gitCommit(ctx context.Context, repoPath string) string {
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	// Repository configuration can name programs for Git to run, so those
-	// settings are overridden. Mounted repositories may have another owner.
-	cmd := exec.CommandContext(cctx, "git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-		"-c", "safe.directory=*", "-C", repoPath, "rev-parse", "--verify", "HEAD")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0")
-	out, err := cmd.Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }

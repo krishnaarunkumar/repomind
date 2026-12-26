@@ -82,7 +82,7 @@ func serveConnection(ctx context.Context, exe string, conn net.Conn) {
 	defer cancel()
 	defer conn.Close()
 	cmd := exec.CommandContext(ctx, exe, "analyze")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", "REPOMIND_PYTHON=" + os.Getenv("REPOMIND_PYTHON")}
 	cmd.Dir = "/"
 	cmd.Stdout = conn
 	cmd.WaitDelay = 2 * time.Second
