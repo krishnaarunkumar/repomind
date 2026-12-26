@@ -1,17 +1,20 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './AppContext';
-import { Layout } from './components/Layout';
-import { EmptyState } from './components/ui';
-import { GraphPage } from './pages/GraphPage';
+import { AppShell } from './components/layout/AppShell';
+import { EmptyState, Spinner } from './components/legacy';
 import { ImpactPage } from './pages/ImpactPage';
 import { RepositoriesPage } from './pages/RepositoriesPage';
 import { SymbolsPage } from './pages/SymbolsPage';
 
+// The graph library is most of the bundle, so it loads with its page.
+const GraphPage = lazy(() => import('./pages/GraphPage').then((m) => ({ default: m.GraphPage })));
+
 function NotFoundPage() {
   return (
     <div className="page narrow-page">
-      <EmptyState title="This page wandered off the map" icon="info">
-        <p>The view you asked for does not exist. Head back to your repositories.</p>
+      <EmptyState title="Page not found" icon="info">
+        <p>There is nothing at this address.</p>
       </EmptyState>
     </div>
   );
@@ -22,11 +25,11 @@ export default function App() {
     <BrowserRouter>
       <AppProvider>
         <Routes>
-          <Route element={<Layout />}>
+          <Route element={<AppShell />}>
             <Route path="/" element={<RepositoriesPage />} />
             <Route path="/repo/:repoId" element={<Navigate to="symbols" replace />} />
             <Route path="/repo/:repoId/symbols" element={<SymbolsPage />} />
-            <Route path="/repo/:repoId/graph" element={<GraphPage />} />
+            <Route path="/repo/:repoId/graph" element={<Suspense fallback={<Spinner label="Loading graph…" />}><GraphPage /></Suspense>} />
             <Route path="/repo/:repoId/impact" element={<ImpactPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

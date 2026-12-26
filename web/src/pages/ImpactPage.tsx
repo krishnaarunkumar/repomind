@@ -7,6 +7,7 @@ import {
   type ImpactReport,
   type SymbolDetail,
 } from '../api/client';
+import { CallSiteSection, ImpactOutcomeNotice } from '../components/impact/ImpactEvidence';
 import { useApp } from '../AppContext';
 import { Icon } from '../components/Icon';
 import { SymbolPicker } from '../components/SymbolPicker';
@@ -19,7 +20,7 @@ import {
   Spinner,
   formatLocation,
   formatNumber,
-} from '../components/ui';
+} from '../components/legacy';
 
 function prettyReason(reason?: string): string {
   if (!reason) return 'static analysis';
@@ -71,7 +72,7 @@ function ImpactItemCard({
 }: {
   item: ImpactItem;
   repoId: number;
-  onTrace: (symbolId: number) => void;
+  onTrace: (symbolId: string) => void;
 }) {
   return (
     <article className="impact-item">
@@ -104,11 +105,11 @@ function SideCard({ children, tone = 'plain' }: { children: ReactNode; tone?: 'p
 export function ImpactPage() {
   const { repoId: repoParam } = useParams();
   const repoId = Number(repoParam);
-  const { repos, reposLoaded, refreshTick } = useApp();
+  const { repos, reposLoaded } = useApp();
   const repo = repos.find((item) => item.id === repoId);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const symbolId = Number(searchParams.get('symbol')) || 0;
+  const symbolId = searchParams.get('symbol') ?? '';
   const directionParam = searchParams.get('direction');
   const direction = directionParam === 'upstream' ? 'upstream' : 'downstream';
   const rawDepth = Number(searchParams.get('depth') || 5);
@@ -120,7 +121,7 @@ export function ImpactPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const indexedAt = repo?.indexed_at;
+  const revisionId = repo?.revision?.id;
 
   useEffect(() => {
     if (!symbolId) {
@@ -137,7 +138,7 @@ export function ImpactPage() {
     let cancelled = false;
     setLoading(true);
     setError('');
-    Promise.all([api.getImpact(repoId, symbolId, direction, depth), api.getSymbol(symbolId)])
+    Promise.all([api.getImpact(repoId, symbolId, direction, depth), api.getSymbol(repoId, symbolId)])
       .then(([impact, detail]) => {
         if (cancelled) return;
         setReport(impact);
@@ -156,7 +157,7 @@ export function ImpactPage() {
     return () => {
       cancelled = true;
     };
-  }, [repoId, symbolId, direction, depth, refreshTick, indexedAt]);
+  }, [repoId, symbolId, direction, depth, revisionId]);
 
   const updateParams = (patch: Record<string, string | null>) => {
     setSearchParams(
@@ -172,8 +173,8 @@ export function ImpactPage() {
     );
   };
 
-  const traceFrom = (id: number) => {
-    updateParams({ symbol: String(id) });
+  const traceFrom = (id: string) => {
+    updateParams({ symbol: id });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -203,11 +204,11 @@ export function ImpactPage() {
           <h1>Impact analysis</h1>
           <p className="page-lede">
             Pick a symbol and ask what changes around it. Confirmed callers and transitive dependents
-            are listed separately from paths that rely on an uncertain edge.
+            are listed separately from paths that rely on a probable edge.
           </p>
         </div>
         <div className="page-head-actions">
-          {symbolId > 0 && (
+          {symbolId && (
             <Link to={`/repo/${repoId}/graph?symbol=${symbolId}`} className="btn btn-outline btn-sm">
               <Icon name="graph" size={15} />
               View in graph
@@ -224,7 +225,7 @@ export function ImpactPage() {
             currentLabel={currentLabel}
             onSelect={(symbol) => {
               setSelectedLabel(symbol.qualified_name);
-              updateParams({ symbol: String(symbol.id) });
+              updateParams({ symbol: symbol.id });
             }}
             onClear={() => updateParams({ symbol: null })}
             placeholder="Choose the symbol you plan to change…"
@@ -345,8 +346,8 @@ export function ImpactPage() {
               tone="teal"
             />
             <Metric
-              value={formatNumber(report.uncertain_paths.length)}
-              label="Uncertain paths"
+              value={formatNumber(report.probable_paths.length)}
+              label="Probable paths"
               hint="need manual review"
             />
             <Metric
@@ -356,20 +357,14 @@ export function ImpactPage() {
             />
           </section>
 
-          {report.truncated && (
-            <div className="impact-truncated" role="status">
-              <Icon name="info" size={16} />
-              This report hit the 1,000-symbol safety limit. Reduce the depth or trace a closer symbol
-              for a complete picture.
-            </div>
-          )}
+          <ImpactOutcomeNotice report={report} />
 
           <div className="impact-grid">
             <div className="impact-main">
               <section className="impact-section">
                 <div className="impact-section-head">
                   <div>
-                    <div className="eyebrow">One hop away</div>
+                    
                     <h2>
                       Direct {direction === 'downstream' ? 'callers' : 'dependencies'}
                       <span className="count-badge">{report.direct.length}</span>
@@ -398,7 +393,7 @@ export function ImpactPage() {
               <section className="impact-section">
                 <div className="impact-section-head">
                   <div>
-                    <div className="eyebrow">Further up or down the chain</div>
+                    
                     <h2>
                       Transitive impact
                       <span className="count-badge">{report.transitive.length}</span>
@@ -427,6 +422,29 @@ export function ImpactPage() {
                   </div>
                 )}
               </section>
+
+              {report.file_scope_callers.length > 0 && (
+                <CallSiteSection
+                  title="Runs when a file loads"
+                  description="Calls outside any function, such as module start-up code and package initialisers."
+                  calls={report.file_scope_callers}
+                  total={report.file_scope_callers.length}
+                  repoId={repoId}
+                />
+              )}
+              {report.unresolved_total > 0 && (
+                <CallSiteSection
+                  title={direction === 'downstream' ? 'Calls that may reach this' : 'Calls that could not be resolved'}
+                  description={
+                    direction === 'downstream'
+                      ? 'These share a name with the target or a confirmed result, but their receiver is unknown. Check them before you change anything.'
+                      : 'RepoMind could not tell what these calls lead to.'
+                  }
+                  calls={report.unresolved_calls}
+                  total={report.unresolved_total}
+                  repoId={repoId}
+                />
+              )}
             </div>
 
             <aside className="impact-aside">
@@ -436,27 +454,27 @@ export function ImpactPage() {
                     <Icon name="alert" size={18} />
                   </div>
                   <div>
-                    <div className="eyebrow">Review manually</div>
+                    
                     <h2>
-                      Uncertain paths
-                      <span className="count-badge">{report.uncertain_paths.length}</span>
+                      Probable paths
+                      <span className="count-badge">{report.probable_paths.length}</span>
                     </h2>
                   </div>
                 </div>
                 <p className="side-card-copy">
-                  These symbols are only reachable through at least one uncertain edge — typically a
+                  These symbols are only reachable through at least one probable edge — typically a
                   plausible unique-name match. They are excluded from the confirmed counts above.
                 </p>
-                {report.uncertain_paths.length === 0 ? (
+                {report.probable_paths.length === 0 ? (
                   <div className="impact-empty-row calm">
                     <Icon name="check" size={16} />
-                    <span>No extra symbols were reached through uncertain edges.</span>
+                    <span>No extra symbols were reached through probable edges.</span>
                   </div>
                 ) : (
-                  <div className="impact-list uncertain-list">
-                    {report.uncertain_paths.map((item) => (
+                  <div className="impact-list probable-list">
+                    {report.probable_paths.map((item) => (
                       <ImpactItemCard
-                        key={`uncertain-${item.symbol.id}`}
+                        key={`probable-${item.symbol.id}`}
                         item={item}
                         repoId={repoId}
                         onTrace={traceFrom}
@@ -464,8 +482,8 @@ export function ImpactPage() {
                     ))}
                   </div>
                 )}
-                <div className="uncertain-legend">
-                  <ConfidenceBadge confidence="uncertain" />
+                <div className="probable-legend">
+                  <ConfidenceBadge confidence="probable" />
                   <span>Verify the source line before acting on these paths.</span>
                 </div>
               </SideCard>
@@ -476,7 +494,7 @@ export function ImpactPage() {
                     <Icon name="layers" size={18} />
                   </div>
                   <div>
-                    <div className="eyebrow">Method</div>
+                    
                     <h2>How this was computed</h2>
                   </div>
                 </div>
@@ -492,29 +510,18 @@ export function ImpactPage() {
                       : 'Outgoing call edges are followed forwards to find dependencies.'}
                   </li>
                   <li>
-                    <strong>Unconfirmed stays separate.</strong> An uncertain edge never promotes a
+                    <strong>Unconfirmed stays separate.</strong> A probable edge never promotes a
                     symbol into the confirmed impact counts.
                   </li>
                   <li>
-                    <strong>Nothing is guessed.</strong> Ambiguous calls are left unresolved rather than
-                    attached to the wrong symbol.
+                    <strong>Gaps are shown.</strong> Calls that cannot be linked are listed as unresolved
+                    instead of being attached to a guess.
                   </li>
                 </ul>
               </SideCard>
             </aside>
           </div>
 
-          {report.direct.length === 0 && report.transitive.length === 0 && report.uncertain_paths.length === 0 && (
-            <div className="impact-none-foot">
-              <EmptyState icon="impact" title="No impact paths found within this depth">
-                <p>
-                  {direction === 'downstream'
-                    ? 'Nothing in the indexed set calls this symbol yet. Try increasing the depth, or check the graph for unresolved callers.'
-                    : 'No outgoing calls were resolved from this symbol. It may be a leaf function, an entry point, or rely on dynamic dispatch.'}
-                </p>
-              </EmptyState>
-            </div>
-          )}
         </>
       ) : null}
     </div>

@@ -1,257 +1,90 @@
-export type SymbolKind = 'function' | 'method' | 'class' | 'type';
-export type Confidence = 'confirmed' | 'uncertain';
+import createClient from 'openapi-fetch';
+import type { components, paths } from './schema';
 
-export interface Repo {
-  id: number;
-  path: string;
-  name: string;
-  indexed_commit: string;
-  indexed_at?: string;
-  status: string;
-  created_at: string;
-  files: number;
-  symbols: number;
-  edges: number;
-  languages?: string[];
-}
+type Schemas = components['schemas'];
 
-export interface IndexJob {
-  id: number;
-  repo_id: number;
-  mode: 'incremental' | 'full';
-  status: 'queued' | 'running' | 'succeeded' | 'failed';
-  phase: string;
-  files_total: number;
-  files_done: number;
-  changed_files: number;
-  error?: string;
-  started_at?: string;
-  finished_at?: string;
-  created_at: string;
-}
-
-export interface Symbol {
-  id: number;
-  repo_id?: number;
-  file_id?: number;
-  kind: SymbolKind;
-  name: string;
-  qualified_name: string;
-  parent_qualified_name?: string;
-  parent_symbol_id?: number;
-  start_line: number;
-  end_line: number;
-  signature: string;
-  doc?: string;
-  file?: string;
-  language?: string;
-}
-
-export interface ImportRecord {
-  id?: number;
-  repo_id?: number;
-  file_id?: number;
-  raw_path: string;
-  imported_name?: string;
-  alias?: string;
-  resolved_file_id?: number;
-  line: number;
-}
-
-export interface RelatedSymbol {
-  symbol: Symbol;
-  confidence: Confidence;
-  reason: string;
-  file: string;
-  line: number;
-  call_file?: string;
-  call_line?: number;
-}
-
-export interface SymbolDetail {
-  symbol: Symbol;
-  callers: RelatedSymbol[];
-  callees: RelatedSymbol[];
-  imports: ImportRecord[];
-}
-
-export interface SymbolPage {
-  symbols: Symbol[];
-  next_cursor?: string;
-  total: number;
-}
-
-export interface SearchResult {
-  symbol: Symbol;
-  score: number;
-  match_reason: string;
-  snippet: string;
-}
-
-export interface ImpactPathNode {
-  symbol_id: number;
-  qualified_name: string;
-  file: string;
-  line: number;
-}
-
-export interface ImpactItem {
-  symbol: Symbol;
-  file: string;
-  line: number;
-  distance: number;
-  path: ImpactPathNode[];
-  confidence: Confidence;
-  reason?: string;
-}
-
-export interface ImpactReport {
-  target: ImpactPathNode;
-  direction: string;
-  max_depth: number;
-  direct: ImpactItem[];
-  transitive: ImpactItem[];
-  uncertain_paths: ImpactItem[];
-  truncated: boolean;
-  scanned_nodes: number;
-}
-
-export interface GraphNode {
-  id: string;
-  label: string;
-  kind: SymbolKind;
-  qualified_name: string;
-  file: string;
-  line: number;
-  language: string;
-  in_degree: number;
-  out_degree: number;
-}
-
-export interface GraphEdge {
-  id: string;
-  source: string;
-  target: string;
-  kind: string;
-  confidence: Confidence;
-  reason: string;
-  file: string;
-  line: number;
-}
-
-export interface GraphData {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  root?: string;
-  truncated: boolean;
-}
+export type Repo = Schemas['Repository'];
+export type Revision = Schemas['Revision'];
+export type IndexJob = Schemas['IndexJob'];
+export type IndexMode = Schemas['IndexMode'];
+export type SymbolKind = Schemas['SymbolKind'];
+export type Confidence = Schemas['Confidence'];
+export type Symbol = Schemas['Symbol'];
+export type SymbolDetail = Schemas['SymbolDetail'];
+export type SearchResult = Schemas['SearchResult'];
+export type ImpactPathNode = Schemas['ImpactPathNode'];
+export type ImpactItem = Schemas['ImpactItem'];
+export type ImpactCallSite = Schemas['ImpactCallSite'];
+export type ImpactReport = Schemas['ImpactReport'];
+export type ImpactDirection = ImpactReport['direction'];
+export type GraphNode = Schemas['GraphNode'];
+export type GraphEdge = Schemas['GraphEdge'];
+export type GraphData = Schemas['GraphData'];
 
 export class ApiError extends Error {
-  status: number;
-  code: string;
-  details?: unknown;
-
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
     this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-    this.details = details;
   }
 }
 
-const API_ROOT = '/api/v1';
+const client = createClient<paths>({ baseUrl: '' });
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+interface Reply<T> {
+  data?: T;
+  error?: Schemas['Error'];
+  response: Response;
+}
+
+async function unwrap<T>(pending: Promise<Reply<T>>): Promise<T> {
+  let reply: Reply<T>;
   try {
-    response = await fetch(`${API_ROOT}${path}`, {
-      ...init,
-      headers: {
-        Accept: 'application/json',
-        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(init?.headers ?? {}),
-      },
-    });
+    reply = await pending;
   } catch {
-    throw new ApiError(0, 'network_error', 'Cannot reach the RepoMind service. Is the Go server running?');
+    throw new ApiError(0, 'network_error', 'Cannot reach the RepoMind server.');
   }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  const text = await response.text();
-  let payload: unknown = null;
-  if (text) {
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = null;
-    }
-  }
-  if (!response.ok) {
-    const envelope = payload as { error?: { code?: string; message?: string; details?: unknown } } | null;
+  if (!reply.response.ok) {
+    // A proxy in front of the server can answer without the usual envelope.
+    const known = reply.error?.error;
     throw new ApiError(
-      response.status,
-      envelope?.error?.code ?? 'http_error',
-      envelope?.error?.message ?? `Request failed with status ${response.status}`,
-      envelope?.error?.details,
+      reply.response.status,
+      known?.code ?? 'http_error',
+      known?.message ?? `The request failed with status ${reply.response.status}.`,
     );
   }
-  return payload as T;
+  return reply.data as T;
 }
+
+const repository = (id: number) => ({ path: { id } });
 
 export const api = {
-  health: async () => {
-    const res = await fetch('/healthz');
-    if (!res.ok) throw new ApiError(res.status, 'health_check_failed', 'Health check failed.');
-    return (await res.json()) as { status: string; version: string };
-  },
-  listRepos: () => request<{ repos: Repo[] }>('/repos'),
-  createRepo: (path: string) =>
-    request<Repo>('/repos', { method: 'POST', body: JSON.stringify({ path }) }),
-  getRepo: (id: number) => request<Repo>(`/repos/${id}`),
-  deleteRepo: (id: number) => request<void>(`/repos/${id}`, { method: 'DELETE' }),
-  startIndex: (id: number, mode: 'incremental' | 'full' = 'incremental') =>
-    request<{ job_id: number }>(`/repos/${id}/index`, {
-      method: 'POST',
-      body: JSON.stringify({ mode }),
-    }),
-  getJob: (id: number) => request<IndexJob>(`/jobs/${id}`),
-  getLatestJob: (repoId: number) => request<IndexJob>(`/repos/${repoId}/jobs/latest`),
-  getSymbols: (repoId: number, params: { kind?: string; q?: string; limit?: number; cursor?: string } = {}) => {
-    const search = new URLSearchParams();
-    if (params.kind) search.set('kind', params.kind);
-    if (params.q) search.set('q', params.q);
-    if (params.limit) search.set('limit', String(params.limit));
-    if (params.cursor) search.set('cursor', params.cursor);
-    const suffix = search.toString();
-    return request<SymbolPage>(`/repos/${repoId}/symbols${suffix ? `?${suffix}` : ''}`);
-  },
-  getSymbol: (id: number) => request<SymbolDetail>(`/symbols/${id}`),
+  ready: () => unwrap(client.GET('/readyz')),
+  languages: () => unwrap(client.GET('/api/v1/languages')),
+  listRepositories: () => unwrap(client.GET('/api/v1/repositories')),
+  addLocalRepository: (path: string) =>
+    unwrap(client.POST('/api/v1/repositories', { body: { provider: 'local', path } })),
+  deleteRepository: (id: number) =>
+    unwrap(client.DELETE('/api/v1/repositories/{id}', { params: repository(id) })),
+  startIndex: (id: number, mode: IndexMode) =>
+    unwrap(client.POST('/api/v1/repositories/{id}/index', { params: repository(id), body: { mode } })),
+  indexStatus: (id: number) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/index-status', { params: repository(id) })),
+  getSymbols: (id: number, query: { kind?: SymbolKind; q?: string; limit?: number; cursor?: string }) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/symbols', { params: { ...repository(id), query } })),
+  getSymbol: (id: number, symbol: string) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/symbols/{symbol}', { params: { path: { id, symbol } } })),
   getGraph: (
-    repoId: number,
-    params: { symbol_id?: number; depth?: number; confidence?: string; limit?: number } = {},
-  ) => {
-    const search = new URLSearchParams();
-    if (params.symbol_id) search.set('symbol_id', String(params.symbol_id));
-    if (params.depth) search.set('depth', String(params.depth));
-    if (params.confidence) search.set('confidence', params.confidence);
-    if (params.limit) search.set('limit', String(params.limit));
-    const suffix = search.toString();
-    return request<GraphData>(`/repos/${repoId}/graph${suffix ? `?${suffix}` : ''}`);
-  },
-  getImpact: (repoId: number, symbolId: number, direction: string, depth: number) => {
-    const search = new URLSearchParams({
-      symbol_id: String(symbolId),
-      direction,
-      depth: String(depth),
-    });
-    return request<ImpactReport>(`/repos/${repoId}/impact?${search.toString()}`);
-  },
-  search: (repoId: number, q: string, limit = 20) => {
-    const search = new URLSearchParams({ q, limit: String(limit) });
-    return request<{ query: string; count: number; results: SearchResult[] }>(
-      `/repos/${repoId}/search?${search.toString()}`,
-    );
-  },
+    id: number,
+    query: { symbol?: string; depth?: number; confidence?: 'all' | Confidence; limit?: number },
+  ) => unwrap(client.GET('/api/v1/repositories/{id}/graph', { params: { ...repository(id), query } })),
+  getImpact: (id: number, symbol: string, direction: ImpactDirection, depth: number) =>
+    unwrap(
+      client.POST('/api/v1/repositories/{id}/impact', { params: repository(id), body: { symbol, direction, depth } }),
+    ),
+  search: (id: number, q: string, limit = 20) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/search', { params: { ...repository(id), query: { q, limit } } })),
 };

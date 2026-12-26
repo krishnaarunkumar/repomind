@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api, type Symbol } from '../api/client';
 import { Icon } from './Icon';
-import { KindBadge, Spinner } from './ui';
+import { KindBadge, Spinner } from './legacy';
 
 interface SymbolPickerProps {
   repoId: number;
@@ -111,7 +111,7 @@ export function SymbolPicker({
           spellCheck={false}
           autoComplete="off"
           value={query}
-          placeholder={currentLabel ? `Current: ${currentLabel} — search to change` : placeholder}
+          placeholder={currentLabel ? currentLabel : placeholder}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);

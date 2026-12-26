@@ -18,23 +18,23 @@ import {
   Spinner,
   formatLocation,
   formatNumber,
-} from '../components/ui';
+} from '../components/legacy';
 
 type LayoutName = 'cose' | 'breadthfirst' | 'concentric';
-type ConfidenceFilter = 'all' | 'confirmed' | 'uncertain';
+type ConfidenceFilter = 'all' | 'confirmed' | 'probable';
 
 const graphStyles: cytoscape.StylesheetStyle[] = [
   {
     selector: 'node',
     style: {
-      'background-color': '#1f6f78',
-      'border-color': '#fbf8f1',
+      'background-color': '#38bdd4',
+      'border-color': '#0c0d11',
       'border-width': 2,
       shape: 'round-rectangle',
       width: 44,
       height: 30,
       label: 'data(label)',
-      color: '#142024',
+      color: '#d5d8e3',
       'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
       'font-size': 10,
       'text-valign': 'bottom',
@@ -42,7 +42,7 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
       'text-margin-y': 7,
       'text-max-width': '130px',
       'text-wrap': 'ellipsis',
-      'text-background-color': '#fbf8f1',
+      'text-background-color': '#0c0d11',
       'text-background-opacity': 0.9,
       'text-background-padding': '2px',
       'text-background-shape': 'roundrectangle',
@@ -51,26 +51,26 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   },
   {
     selector: 'node[kind = "function"]',
-    style: { 'background-color': '#1f6f78' },
+    style: { 'background-color': '#38bdd4' },
   },
   {
     selector: 'node[kind = "method"]',
-    style: { 'background-color': '#355b8f', shape: 'round-rectangle' },
+    style: { 'background-color': '#6f9bea', shape: 'round-rectangle' },
   },
   {
     selector: 'node[kind = "class"]',
-    style: { 'background-color': '#d4673a', shape: 'ellipse', width: 40, height: 34 },
+    style: { 'background-color': '#8b7cf6', shape: 'ellipse', width: 40, height: 34 },
   },
   {
-    selector: 'node[kind = "type"]',
-    style: { 'background-color': '#a47a34', shape: 'diamond', width: 38, height: 38 },
+    selector: 'node[kind = "interface"], node[kind = "struct"], node[kind = "enum"], node[kind = "type"]',
+    style: { 'background-color': '#4fb286', shape: 'diamond', width: 38, height: 38 },
   },
   {
     selector: 'node.root',
     style: {
-      'border-color': '#e45b2d',
+      'border-color': '#ffffff',
       'border-width': 4,
-      'underlay-color': '#e45b2d',
+      'underlay-color': '#ffffff',
       'underlay-opacity': 0.13,
       'underlay-padding': 8,
     },
@@ -78,9 +78,9 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   {
     selector: 'node.selected',
     style: {
-      'border-color': '#142024',
+      'border-color': '#e0a444',
       'border-width': 3.5,
-      'underlay-color': '#f0bd4c',
+      'underlay-color': '#e0a444',
       'underlay-opacity': 0.35,
       'underlay-padding': 7,
     },
@@ -89,8 +89,8 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
     selector: 'edge',
     style: {
       width: 1.35,
-      'line-color': '#9d978b',
-      'target-arrow-color': '#9d978b',
+      'line-color': '#5d6274',
+      'target-arrow-color': '#5d6274',
       'target-arrow-shape': 'triangle',
       'arrow-scale': 0.75,
       'curve-style': 'bezier',
@@ -100,28 +100,28 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   {
     selector: 'edge[confidence = "confirmed"]',
     style: {
-      'line-color': '#3d8b87',
-      'target-arrow-color': '#3d8b87',
+      'line-color': '#5f7fb8',
+      'target-arrow-color': '#5f7fb8',
     },
   },
   {
-    selector: 'edge[confidence = "uncertain"]',
+    selector: 'edge[confidence = "probable"]',
     style: {
       'line-style': 'dashed',
       'line-dash-pattern': [5, 4],
-      'line-color': '#c47a24',
-      'target-arrow-color': '#c47a24',
+      'line-color': '#e0a444',
+      'target-arrow-color': '#e0a444',
       width: 1.6,
       opacity: 0.9,
     },
   },
   {
     selector: 'node:active',
-    style: { 'overlay-opacity': 0, 'underlay-opacity': 0.2, 'underlay-color': '#142024', 'underlay-padding': 6 },
+    style: { 'overlay-opacity': 0, 'underlay-opacity': 0.2, 'underlay-color': '#ffffff', 'underlay-padding': 6 },
   },
 ];
 
-function layoutOptions(name: LayoutName, rootId: number): LayoutOptions {
+function layoutOptions(name: LayoutName, rootId: string): LayoutOptions {
   if (name === 'breadthfirst') {
     return {
       name: 'breadthfirst',
@@ -168,10 +168,10 @@ function GraphCanvas({
   onReady,
 }: {
   data: GraphData | null;
-  rootId: number;
+  rootId: string;
   layoutName: LayoutName;
-  selectedNodeId: number;
-  onNodeSelect: (id: number | null) => void;
+  selectedNodeId: string;
+  onNodeSelect: (id: string | null) => void;
   onReady: (cy: Core | null) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -194,8 +194,7 @@ function GraphCanvas({
     cyRef.current = cy;
     onReadyRef.current(cy);
     cy.on('tap', 'node', (event) => {
-      const id = Number(event.target.id());
-      if (Number.isFinite(id)) onNodeSelectRef.current(id);
+      onNodeSelectRef.current(event.target.id());
     });
     cy.on('tap', (event) => {
       if (event.target === cy) onNodeSelectRef.current(null);
@@ -260,8 +259,8 @@ function GraphCanvas({
     const cy = cyRef.current;
     if (!cy) return;
     cy.nodes().removeClass('root selected');
-    if (rootId) cy.getElementById(String(rootId)).addClass('root');
-    if (selectedNodeId && selectedNodeId !== rootId) cy.getElementById(String(selectedNodeId)).addClass('selected');
+    if (rootId) cy.getElementById(rootId).addClass('root');
+    if (selectedNodeId && selectedNodeId !== rootId) cy.getElementById(selectedNodeId).addClass('selected');
   }, [data, rootId, selectedNodeId]);
 
   return <div className="graph-canvas" ref={containerRef} aria-label="Interactive dependency graph" />;
@@ -270,28 +269,27 @@ function GraphCanvas({
 export function GraphPage() {
   const { repoId: repoParam } = useParams();
   const repoId = Number(repoParam);
-  const { repos, reposLoaded, refreshTick } = useApp();
+  const { repos, reposLoaded } = useApp();
   const repo = repos.find((item) => item.id === repoId);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const rawSymbol = searchParams.get('symbol');
-  const rootId = rawSymbol ? Number(rawSymbol) || 0 : 0;
+  const rootId = searchParams.get('symbol') ?? '';
   const rawDepth = Number(searchParams.get('depth') || 1);
   const depth = Number.isFinite(rawDepth) ? Math.min(6, Math.max(1, rawDepth)) : 1;
   const rawConfidence = searchParams.get('confidence');
   const confidence: ConfidenceFilter =
-    rawConfidence === 'confirmed' || rawConfidence === 'uncertain' ? rawConfidence : 'all';
+    rawConfidence === 'confirmed' || rawConfidence === 'probable' ? rawConfidence : 'all';
 
   const [layoutName, setLayoutName] = useState<LayoutName>('cose');
   const [data, setData] = useState<GraphData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedNodeId, setSelectedNodeId] = useState<number>(rootId);
+  const [selectedNodeId, setSelectedNodeId] = useState(rootId);
   const [nodeDetail, setNodeDetail] = useState<SymbolDetail | null>(null);
   const [nodeLoading, setNodeLoading] = useState(false);
   const cyRef = useRef<Core | null>(null);
 
-  const indexedAt = repo?.indexed_at;
+  const revisionId = repo?.revision?.id;
 
   useEffect(() => {
     if (rootId) setSelectedNodeId(rootId);
@@ -318,7 +316,7 @@ export function GraphPage() {
     setError('');
     api
       .getGraph(repoId, {
-        symbol_id: rootId || undefined,
+        symbol: rootId || undefined,
         depth: rootId ? depth : undefined,
         confidence,
         limit: 160,
@@ -338,7 +336,7 @@ export function GraphPage() {
     return () => {
       cancelled = true;
     };
-  }, [repoId, rootId, depth, confidence, refreshTick, indexedAt]);
+  }, [repoId, rootId, depth, confidence, revisionId]);
 
   useEffect(() => {
     if (!selectedNodeId) {
@@ -349,13 +347,9 @@ export function GraphPage() {
     let cancelled = false;
     setNodeLoading(true);
     api
-      .getSymbol(selectedNodeId)
+      .getSymbol(repoId, selectedNodeId)
       .then((payload) => {
         if (cancelled) return;
-        if (payload.symbol.repo_id && payload.symbol.repo_id !== repoId) {
-          setNodeDetail(null);
-          return;
-        }
         setNodeDetail(payload);
       })
       .catch(() => {
@@ -367,14 +361,14 @@ export function GraphPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedNodeId, repoId, refreshTick]);
+  }, [selectedNodeId, repoId, revisionId]);
 
   const selectedNode = useMemo(
-    () => data?.nodes.find((node) => Number(node.id) === selectedNodeId) ?? null,
+    () => data?.nodes.find((node) => node.id === selectedNodeId) ?? null,
     [data, selectedNodeId],
   );
   const rootNode = useMemo(
-    () => data?.nodes.find((node) => Number(node.id) === rootId) ?? null,
+    () => data?.nodes.find((node) => node.id === rootId) ?? null,
     [data, rootId],
   );
 
@@ -403,7 +397,7 @@ export function GraphPage() {
     );
   }
 
-  const emptyRepo = repo && repo.files === 0 && !loading;
+  const emptyRepo = repo && !repo.revision?.counts.files && !loading;
 
   return (
     <div className="page workspace-page">
@@ -414,8 +408,8 @@ export function GraphPage() {
           </div>
           <h1>Dependency graph</h1>
           <p className="page-lede">
-            Explore call relationships around a symbol or across the repository. Solid teal edges are
-            confirmed; dashed amber edges point to plausible-but-unverified matches.
+            Explore call relationships around a symbol or across the repository. Solid blue edges are
+            confirmed; dashed amber edges point to likely matches that need checking.
           </p>
         </div>
         <div className="page-head-actions">
@@ -459,14 +453,14 @@ export function GraphPage() {
         <div className="control-group">
           <span className="control-label">Confidence</span>
           <div className="segmented" role="group" aria-label="Confidence filter">
-            {(['all', 'confirmed', 'uncertain'] as ConfidenceFilter[]).map((value) => (
+            {(['all', 'confirmed', 'probable'] as ConfidenceFilter[]).map((value) => (
               <button
                 key={value}
                 type="button"
                 className={confidence === value ? 'active' : ''}
                 onClick={() => updateParams({ confidence: value === 'all' ? null : value })}
               >
-                {value === 'all' ? 'All' : value === 'confirmed' ? 'Confirmed' : 'Uncertain'}
+                {value === 'all' ? 'All' : value === 'confirmed' ? 'Confirmed' : 'Probable'}
               </button>
             ))}
           </div>
@@ -542,7 +536,7 @@ export function GraphPage() {
                 rootId={rootId}
                 layoutName={layoutName}
                 selectedNodeId={selectedNodeId}
-                onNodeSelect={(id) => setSelectedNodeId(id ?? 0)}
+                onNodeSelect={(id) => setSelectedNodeId(id ?? '')}
                 onReady={(cy) => {
                   cyRef.current = cy;
                 }}
@@ -568,7 +562,7 @@ export function GraphPage() {
               <i className="legend-line confirmed" /> Confirmed call
             </span>
             <span className="legend-item">
-              <i className="legend-line uncertain" /> Uncertain call
+              <i className="legend-line probable" /> Probable call
             </span>
           </div>
 
@@ -702,7 +696,7 @@ export function GraphPage() {
                 <li>
                   <span className="guide-swatch amber" />
                   <span>
-                    <strong>Uncertain</strong> — only one plausible name match exists. Verify before
+                    <strong>Probable</strong> — only one plausible name match exists. Verify before
                     relying on it.
                   </span>
                 </li>

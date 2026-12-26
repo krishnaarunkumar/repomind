@@ -1,0 +1,12 @@
+{
+  "name": "repomind-api-types",
+  "private": true,
+  "description": "Generates src/api/schema.d.ts. Separate because the generator needs TypeScript 5.",
+  "scripts": {
+    "generate": "openapi-typescript ../../../openapi.yaml -o ../../src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "^5.9.0"
+  }
+}

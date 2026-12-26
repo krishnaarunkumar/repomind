@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, type SearchResult, type Symbol, type SymbolDetail, type SymbolKind } from '../api/client';
+import { api, type SearchResult, type SymbolDetail, type SymbolKind } from '../api/client';
 import { useApp } from '../AppContext';
 import { Icon } from '../components/Icon';
 import {
@@ -11,14 +11,16 @@ import {
   Spinner,
   formatLocation,
   formatNumber,
-} from '../components/ui';
+} from '../components/legacy';
 
 const kindFilters: Array<{ value: '' | SymbolKind; label: string }> = [
   { value: '', label: 'All kinds' },
   { value: 'function', label: 'Functions' },
   { value: 'method', label: 'Methods' },
   { value: 'class', label: 'Classes' },
-  { value: 'type', label: 'Types' },
+  { value: 'struct', label: 'Structs' },
+  { value: 'interface', label: 'Interfaces' },
+  { value: 'type', label: 'Other types' },
 ];
 
 const reasonLabels: Record<string, string> = {
@@ -45,11 +47,11 @@ function normalizedImportLabel(rawPath: string, importedName?: string, alias?: s
 export function SymbolsPage() {
   const { repoId: repoParam } = useParams();
   const repoId = Number(repoParam);
-  const { repos, reposLoaded, refreshTick } = useApp();
+  const { repos, reposLoaded } = useApp();
   const repo = repos.find((item) => item.id === repoId);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const selectedId = Number(searchParams.get('symbol')) || null;
+  const selectedId = searchParams.get('symbol');
   const initialQuery = searchParams.get('q') ?? '';
   const initialKind = (searchParams.get('kind') as '' | SymbolKind) || '';
 
@@ -87,7 +89,7 @@ export function SymbolsPage() {
     );
   }, [debouncedQuery, kind, setSearchParams]);
 
-  const indexedAt = repo?.indexed_at;
+  const revisionId = repo?.revision?.id;
 
   useEffect(() => {
     if (!Number.isFinite(repoId) || repoId <= 0) return;
@@ -126,7 +128,7 @@ export function SymbolsPage() {
     return () => {
       cancelled = true;
     };
-  }, [repoId, debouncedQuery, kind, refreshTick, indexedAt]);
+  }, [repoId, debouncedQuery, kind, revisionId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -139,14 +141,9 @@ export function SymbolsPage() {
     setDetailLoading(true);
     setDetailError('');
     api
-      .getSymbol(selectedId)
+      .getSymbol(repoId, selectedId)
       .then((payload) => {
         if (cancelled) return;
-        if (payload.symbol.repo_id && payload.symbol.repo_id !== repoId) {
-          setDetail(null);
-          setDetailError('That symbol belongs to a different repository.');
-          return;
-        }
         setDetail(payload);
       })
       .catch((err) => {
@@ -161,13 +158,13 @@ export function SymbolsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, repoId, refreshTick]);
+  }, [selectedId, repoId, revisionId]);
 
-  const selectSymbol = (id: number | null) => {
+  const selectSymbol = (id: string | null) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (id) next.set('symbol', String(id));
+        if (id) next.set('symbol', id);
         else next.delete('symbol');
         return next;
       },
@@ -214,7 +211,7 @@ export function SymbolsPage() {
     );
   }
 
-  const emptyRepo = repo && repo.files === 0 && !loading;
+  const emptyRepo = repo && !repo.revision?.counts.files && !loading;
 
   return (
     <div className="page workspace-page">
@@ -373,12 +370,12 @@ export function SymbolsPage() {
               <h3>Pick a symbol to inspect</h3>
               <p>
                 Its signature, source location, callers, callees and imports will appear here. Every
-                relationship shows whether it was confirmed by static analysis or remains uncertain.
+                relationship shows whether it was confirmed by static analysis or remains probable.
               </p>
               <div className="placeholder-legend">
                 <ConfidenceBadge confidence="confirmed" />
                 <span>resolved to a single local symbol</span>
-                <ConfidenceBadge confidence="uncertain" />
+                <ConfidenceBadge confidence="probable" />
                 <span>plausible match — review manually</span>
               </div>
             </div>
@@ -405,7 +402,7 @@ function SymbolDetailPanel({
 }: {
   detail: SymbolDetail;
   repoId: number;
-  onSelect: (id: number) => void;
+  onSelect: (id: string) => void;
   onClose: () => void;
 }) {
   const { symbol } = detail;
@@ -532,8 +529,8 @@ function SymbolDetailPanel({
             {detail.imports.map((imp, index) => (
               <div className="import-row mono" key={`${imp.raw_path}-${imp.line}-${index}`}>
                 <span>{normalizedImportLabel(imp.raw_path, imp.imported_name, imp.alias)}</span>
-                <span className={`import-status ${imp.resolved_file_id ? 'resolved' : ''}`}>
-                  {imp.resolved_file_id ? 'local' : 'external'}
+                <span className={`import-status ${imp.resolved_file ? 'resolved' : ''}`}>
+                  {imp.resolved_file ? 'local' : 'external'}
                 </span>
               </div>
             ))}

@@ -145,12 +145,12 @@ export function Icon({ name, size = 18, ...rest }: IconProps) {
 export function BrandMark({ size = 38 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" role="img" aria-label="RepoMind mark">
-      <rect x="1" y="1" width="42" height="42" rx="12" fill="#e45b2d" />
-      <path d="M12 28.5 20.5 13l11 15.5" stroke="#f8f4ea" strokeWidth="2.6" strokeLinecap="round" fill="none" />
-      <path d="M20.5 13v14.5" stroke="#f8f4ea" strokeWidth="1.3" strokeDasharray="2.5 3" opacity="0.75" />
-      <circle cx="12" cy="28.5" r="4" fill="#142024" stroke="#f8f4ea" strokeWidth="2.2" />
-      <circle cx="20.5" cy="13" r="3.5" fill="#f0bd4c" stroke="#142024" strokeWidth="2" />
-      <circle cx="31.5" cy="28.5" r="4" fill="#155e63" stroke="#f8f4ea" strokeWidth="2.2" />
+      <rect x="1" y="1" width="42" height="42" rx="12" fill="#7c6cf0" />
+      <path d="M12 28.5 20.5 13l11 15.5" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+      <path d="M20.5 13v14.5" stroke="#ffffff" strokeWidth="1.3" strokeDasharray="2.5 3" opacity="0.75" />
+      <circle cx="12" cy="28.5" r="4" fill="#1b1836" stroke="#ffffff" strokeWidth="2.2" />
+      <circle cx="20.5" cy="13" r="3.5" fill="#38bdd4" stroke="#1b1836" strokeWidth="2" />
+      <circle cx="31.5" cy="28.5" r="4" fill="#1b1836" stroke="#ffffff" strokeWidth="2.2" />
     </svg>
   );
 }

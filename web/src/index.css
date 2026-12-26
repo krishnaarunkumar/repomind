@@ -1,0 +1,79 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import './styles.css' layer(components);
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: dark;
+  --radius: 0.5rem;
+  --background: #0c0d11;
+  --foreground: #eceef4;
+  --card: #13141a;
+  --card-foreground: #eceef4;
+  --popover: #16171e;
+  --popover-foreground: #eceef4;
+  --primary: #7c6cf0;
+  --primary-foreground: #ffffff;
+  --secondary: #1f212a;
+  --secondary-foreground: #eceef4;
+  --muted: #1a1b23;
+  --muted-foreground: #8f94a5;
+  --accent: #21232e;
+  --accent-foreground: #ffffff;
+  --destructive: #d9606a;
+  --border: #262833;
+  --input: #2d303d;
+  --ring: #8b7cf6;
+  --sidebar: #0f1015;
+  --success: #4fb286;
+  --warning: #e0a444;
+  --info: #38bdd4;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3a3d4c transparent;
+  }
+}

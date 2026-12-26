@@ -6,7 +6,11 @@ const kindLabels: Record<SymbolKind, string> = {
   function: 'function',
   method: 'method',
   class: 'class',
+  interface: 'interface',
+  struct: 'struct',
+  enum: 'enum',
   type: 'type',
+  module: 'module',
 };
 
 export function KindBadge({ kind }: { kind: SymbolKind }) {
@@ -21,9 +25,9 @@ export function KindBadge({ kind }: { kind: SymbolKind }) {
 export function ConfidenceBadge({ confidence, compact = false }: { confidence: Confidence; compact?: boolean }) {
   const confirmed = confidence === 'confirmed';
   return (
-    <span className={`confidence-badge ${confirmed ? 'confirmed' : 'uncertain'} ${compact ? 'compact' : ''}`}>
+    <span className={`confidence-badge ${confirmed ? 'confirmed' : 'probable'} ${compact ? 'compact' : ''}`}>
       <Icon name={confirmed ? 'check' : 'alert'} size={compact ? 11 : 12} />
-      {confirmed ? 'Confirmed' : 'Uncertain'}
+      {confirmed ? 'Confirmed' : 'Probable'}
     </span>
   );
 }
@@ -195,6 +199,8 @@ export function phaseLabel(phase: string): string {
       return 'Parsing symbols';
     case 'resolving':
       return 'Resolving relationships';
+    case 'saving':
+      return 'Saving index';
     case 'done':
       return 'Complete';
     case 'succeeded':

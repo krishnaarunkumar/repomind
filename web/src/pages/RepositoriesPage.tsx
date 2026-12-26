@@ -16,73 +16,7 @@ import {
   phaseLabel,
   shortSha,
   timeAgo,
-} from '../components/ui';
-
-function AtlasGraphic() {
-  return (
-    <div className="atlas-graphic" aria-hidden="true">
-      <svg viewBox="0 0 440 268" role="presentation">
-        <defs>
-          <marker id="arrow-solid" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="#155e63" />
-          </marker>
-          <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="#c47a24" />
-          </marker>
-          <pattern id="dot-grid" width="18" height="18" patternUnits="userSpaceOnUse">
-            <circle cx="1.5" cy="1.5" r="1" fill="#d8cfbf" />
-          </pattern>
-        </defs>
-        <rect x="1" y="1" width="438" height="266" rx="18" fill="#fbf8f1" stroke="#d8cfbf" />
-        <rect x="18" y="18" width="404" height="232" rx="12" fill="url(#dot-grid)" opacity="0.75" />
-        <path d="M121 77 C 164 46, 188 46, 232 63" fill="none" stroke="#155e63" strokeWidth="2.2" markerEnd="url(#arrow-solid)" />
-        <path d="M112 103 C 112 151, 148 174, 190 190" fill="none" stroke="#155e63" strokeWidth="2.2" markerEnd="url(#arrow-solid)" />
-        <path d="M252 103 C 272 132, 291 145, 308 159" fill="none" stroke="#155e63" strokeWidth="2.2" markerEnd="url(#arrow-solid)" />
-        <path d="M243 80 C 309 55, 366 98, 373 153" fill="none" stroke="#c47a24" strokeWidth="1.8" strokeDasharray="5 6" markerEnd="url(#arrow-amber)" />
-        <path d="M282 214 C 314 233, 345 232, 366 220" fill="none" stroke="#c47a24" strokeWidth="1.8" strokeDasharray="5 6" markerEnd="url(#arrow-amber)" />
-
-        <g className="atlas-node">
-          <rect x="28" y="52" width="96" height="54" rx="10" fill="#142024" />
-          <circle cx="43" cy="68" r="4" fill="#e45b2d" />
-          <text x="53" y="72" fill="#f8f4ea" fontSize="11" fontFamily="ui-monospace, monospace">handle</text>
-          <text x="42" y="92" fill="#c7bfaf" fontSize="9" fontFamily="ui-monospace, monospace">HTTP POST</text>
-        </g>
-        <g className="atlas-node">
-          <rect x="220" y="36" width="112" height="54" rx="10" fill="#155e63" />
-          <circle cx="235" cy="52" r="4" fill="#f0bd4c" />
-          <text x="245" y="56" fill="#f8f4ea" fontSize="11" fontFamily="ui-monospace, monospace">LoadProfile</text>
-          <text x="234" y="76" fill="#bdd6d2" fontSize="9" fontFamily="ui-monospace, monospace">service/users</text>
-        </g>
-        <g className="atlas-node">
-          <rect x="188" y="180" width="108" height="54" rx="10" fill="#2c4a7c" />
-          <circle cx="203" cy="196" r="4" fill="#f0bd4c" />
-          <text x="213" y="200" fill="#f8f4ea" fontSize="11" fontFamily="ui-monospace, monospace">Store.Query</text>
-          <text x="202" y="220" fill="#bdcce3" fontSize="9" fontFamily="ui-monospace, monospace">internal/store</text>
-        </g>
-        <g className="atlas-node">
-          <rect x="308" y="158" width="104" height="52" rx="10" fill="#fbf8f1" stroke="#c47a24" strokeDasharray="5 4" strokeWidth="1.6" />
-          <circle cx="323" cy="174" r="4" fill="#c47a24" />
-          <text x="333" y="178" fill="#142024" fontSize="11" fontFamily="ui-monospace, monospace">cache.Get</text>
-          <text x="322" y="197" fill="#8b6a3d" fontSize="9" fontFamily="ui-monospace, monospace">uncertain</text>
-        </g>
-
-        <g>
-          <rect x="138" y="34" width="72" height="20" rx="10" fill="#fbf8f1" stroke="#d8cfbf" />
-          <text x="174" y="48" textAnchor="middle" fill="#6d665b" fontSize="9" fontFamily="ui-monospace, monospace">calls</text>
-        </g>
-        <g>
-          <rect x="314" y="44" width="92" height="20" rx="10" fill="#fbf8f1" stroke="#e2cfb6" />
-          <text x="360" y="58" textAnchor="middle" fill="#9a6528" fontSize="9" fontFamily="ui-monospace, monospace">review manually</text>
-        </g>
-        <g>
-          <circle cx="398" cy="216" r="16" fill="#e45b2d" />
-          <text x="398" y="220" textAnchor="middle" fill="#fbf8f1" fontSize="10" fontWeight="700" fontFamily="ui-sans-serif, sans-serif">3</text>
-          <text x="398" y="247" textAnchor="middle" fill="#8b8377" fontSize="9" fontFamily="ui-monospace, monospace">hops</text>
-        </g>
-      </svg>
-    </div>
-  );
-}
+} from '../components/legacy';
 
 function RepoCard({
   repo,
@@ -99,9 +33,11 @@ function RepoCard({
 }) {
   const { jobs } = useApp();
   const job = jobs[repo.id];
+  const { revision } = repo;
+  const counts = revision?.counts;
   const jobActive = job?.status === 'queued' || job?.status === 'running';
   const indexing = jobActive || repo.status === 'indexing';
-  const neverIndexed = repo.status === 'registered' && repo.files === 0 && !job;
+  const neverIndexed = repo.status === 'registered' && !counts && !job;
   const failed = job?.status === 'failed' || repo.status === 'error';
 
   return (
@@ -123,34 +59,34 @@ function RepoCard({
 
       <div className="repo-meta-row">
         <div className="chip-row">
-          {(repo.languages?.length ? repo.languages : ['no files yet']).map((lang) => (
+          {(revision?.languages.length ? revision.languages : ['no files yet']).map((lang) => (
             <span className="lang-chip" key={lang}>
               {lang === 'go' ? 'Go' : lang === 'python' ? 'Python' : lang}
             </span>
           ))}
         </div>
         <div className="repo-meta-facts">
-          {repo.indexed_commit && (
-            <span className="meta-fact mono" title={repo.indexed_commit}>
+          {revision?.commit && (
+            <span className="meta-fact mono" title={revision.commit}>
               <Icon name="branch" size={13} />
-              {shortSha(repo.indexed_commit)}
+              {shortSha(revision.commit)}
             </span>
           )}
-          <span className="meta-fact">{repo.indexed_at ? `Indexed ${timeAgo(repo.indexed_at)}` : 'Never indexed'}</span>
+          <span className="meta-fact">{revision ? `Indexed ${timeAgo(revision.indexed_at)}` : 'Never indexed'}</span>
         </div>
       </div>
 
       <div className="repo-stats">
         <div>
-          <span className="repo-stat-value">{formatNumber(repo.files)}</span>
+          <span className="repo-stat-value">{formatNumber(counts?.files ?? 0)}</span>
           <span className="repo-stat-label">files</span>
         </div>
         <div>
-          <span className="repo-stat-value">{formatNumber(repo.symbols)}</span>
+          <span className="repo-stat-value">{formatNumber(counts?.symbols ?? 0)}</span>
           <span className="repo-stat-label">symbols</span>
         </div>
         <div>
-          <span className="repo-stat-value">{formatNumber(repo.edges)}</span>
+          <span className="repo-stat-value">{formatNumber(counts?.edges ?? 0)}</span>
           <span className="repo-stat-label">relationships</span>
         </div>
       </div>
@@ -240,9 +176,9 @@ export function RepositoriesPage() {
     () =>
       repos.reduce(
         (acc, repo) => ({
-          files: acc.files + repo.files,
-          symbols: acc.symbols + repo.symbols,
-          edges: acc.edges + repo.edges,
+          files: acc.files + (repo.revision?.counts.files ?? 0),
+          symbols: acc.symbols + (repo.revision?.counts.symbols ?? 0),
+          edges: acc.edges + (repo.revision?.counts.edges ?? 0),
         }),
         { files: 0, symbols: 0, edges: 0 },
       ),
@@ -291,7 +227,7 @@ export function RepositoriesPage() {
 
   const handleDelete = async (repo: Repo) => {
     const confirmed = window.confirm(
-      `Remove the RepoMind index for "${repo.name}"?\n\nThis only deletes RepoMind's local index data. Your source files are never modified.`,
+      `Remove the RepoMind index for "${repo.name}"?\n\nThis deletes RepoMind's records only. Your source files are not changed.`,
     );
     if (!confirmed) return;
     setDeletingRepo(repo.id);
@@ -309,38 +245,18 @@ export function RepositoriesPage() {
 
   return (
     <div className="page home-page">
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="eyebrow-rule" />
-            LOCAL · READ-ONLY · DETERMINISTIC
-          </div>
-          <h1>
-            Know what breaks
-            <br />
-            <em>before</em> you change it.
-          </h1>
-          <p className="hero-lede">
-            RepoMind maps your Go and Python repositories into a queryable graph of symbols, calls and
-            dependencies — then shows the blast radius of every change, with evidence for each edge.
+      <header className="page-head">
+        <div>
+          <h1>Repositories</h1>
+          <p className="page-lede">
+            RepoMind maps symbols, calls and dependencies, and records the evidence for each one. It never runs
+            the code it reads.
           </p>
-          <div className="hero-notes">
-            <span>
-              <Icon name="check" size={14} /> No code execution
-            </span>
-            <span>
-              <Icon name="check" size={14} /> Confirmed vs. uncertain edges
-            </span>
-            <span>
-              <Icon name="check" size={14} /> SQLite, entirely local
-            </span>
-          </div>
         </div>
-        <AtlasGraphic />
-      </section>
+      </header>
 
       <section className="ledger-strip" aria-label="Workspace totals">
-        <Metric value={formatNumber(repos.length)} label="Repositories" hint="registered locally" />
+        <Metric value={formatNumber(repos.length)} label="Repositories" hint="in this workspace" />
         <Metric value={formatNumber(totals.files)} label="Source files" hint="Go and Python" />
         <Metric value={formatNumber(totals.symbols)} label="Symbols" hint="functions, methods, types" tone="teal" />
         <Metric value={formatNumber(totals.edges)} label="Relationships" hint="calls and imports" tone="accent" />
@@ -348,11 +264,10 @@ export function RepositoriesPage() {
 
       <section className="register-card" aria-labelledby="register-title">
         <div className="register-copy">
-          <div className="eyebrow">Add to the atlas</div>
-          <h2 id="register-title">Register a local repository</h2>
+          <h2 id="register-title">Add a local repository</h2>
           <p>
-            Point RepoMind at the root of a Git repository on this machine. It reads supported source
-            files, hashes them, and builds the index — nothing leaves your computer.
+            Give the root of a Git repository inside a directory this server allows. Adding repositories from
+            GitHub is not available yet.
           </p>
         </div>
         <form className="register-form" onSubmit={handleSubmit}>
@@ -367,7 +282,7 @@ export function RepositoriesPage() {
               type="text"
               autoComplete="off"
               spellCheck={false}
-              placeholder="/absolute/path/to/your/repo"
+              placeholder="/repos/my-project"
               value={path}
               onChange={(event) => setPath(event.target.value)}
               disabled={submitting}
@@ -375,16 +290,15 @@ export function RepositoriesPage() {
             />
           </div>
           <button type="submit" className="btn btn-accent" disabled={submitting}>
-            {submitting ? <Spinner label="Registering…" /> : (
+            {submitting ? <Spinner label="Adding…" /> : (
               <>
                 <Icon name="plus" size={17} />
-                Register &amp; index
+                Add and index
               </>
             )}
           </button>
           <p id="repo-path-hint" className="field-hint">
-            Must contain a <code>.git</code> entry. Files over 2 MB and ignored folders (vendor,
-            node_modules, .venv) are skipped.
+            Large files and dependency folders such as <code>node_modules</code> are skipped.
           </p>
           {formError && (
             <div id="repo-path-error" className="form-error" role="alert">
@@ -397,11 +311,11 @@ export function RepositoriesPage() {
 
       <section className="repos-section" aria-labelledby="repos-title">
         <SectionHeading
-          eyebrow={activeJobs > 0 ? `${activeJobs} indexing ${activeJobs === 1 ? 'job' : 'jobs'} running` : 'Index library'}
-          title="Your repositories"
+          eyebrow={activeJobs > 0 ? `${activeJobs} indexing ${activeJobs === 1 ? 'job' : 'jobs'} running` : undefined}
+          title="All repositories"
           description={
             repos.length === 0
-              ? 'Registered repositories and their index health will appear here.'
+              ? undefined
               : 'Open a workspace to search symbols, trace the call graph, and run impact analysis.'
           }
           actions={
@@ -423,10 +337,9 @@ export function RepositoriesPage() {
             <Spinner label="Loading repositories…" />
           </div>
         ) : repos.length === 0 ? (
-          <EmptyState icon="repos" title="Your atlas is empty">
+          <EmptyState icon="repos" title="No repositories yet">
             <p>
-              Register a repository above to start mapping symbols and calls. The workspace comes with
-              itself as a handy first test — use this project’s folder path.
+              Add one above to map its symbols and calls.
             </p>
           </EmptyState>
         ) : (
@@ -445,10 +358,6 @@ export function RepositoriesPage() {
         )}
       </section>
 
-      <footer className="home-footer">
-        <span>RepoMind 0.1 · static analysis with Go AST + Python AST</span>
-        <span>Relationships carry a source location and confidence label.</span>
-      </footer>
     </div>
   );
 }
