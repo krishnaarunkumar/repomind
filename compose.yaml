@@ -22,6 +22,14 @@ x-database: &database
   PGDATABASE: repomind
   PGPASSWORD: ${REPOMIND_DB_PASSWORD:?Set REPOMIND_DB_PASSWORD in .env}
 
+# Empty values mean that GitHub is not set up. The key stays a file, so it does
+# not show up in the environment of the containers.
+x-github: &github
+  REPOMIND_GITHUB_APP_ID: ${REPOMIND_GITHUB_APP_ID:-}
+  REPOMIND_GITHUB_CLIENT_ID: ${REPOMIND_GITHUB_CLIENT_ID:-}
+  REPOMIND_GITHUB_CLIENT_SECRET: ${REPOMIND_GITHUB_CLIENT_SECRET:-}
+  REPOMIND_GITHUB_PRIVATE_KEY_FILE: ${REPOMIND_GITHUB_PRIVATE_KEY_FILE:+/run/secrets/github-app.pem}
+
 services:
   postgres:
     image: pgvector/pgvector:1.0.0-pg18-trixie
@@ -57,11 +65,13 @@ services:
     <<: *app
     command: [serve]
     environment:
-      <<: *database
+      <<: [*database, *github]
+      REPOMIND_GITHUB_WEBHOOK_SECRET: ${REPOMIND_GITHUB_WEBHOOK_SECRET:-}
+      REPOMIND_PUBLIC_URL: ${REPOMIND_PUBLIC_URL:-http://localhost:${REPOMIND_PORT:-8080}}
       REPOMIND_ADDR: 0.0.0.0:8080
       REPOMIND_LOCAL_ROOTS: /repos
     ports:
-      # There is no sign-in yet, so only this computer can connect.
+      # Only this computer can connect. Without GitHub there is no sign-in.
       - 127.0.0.1:${REPOMIND_PORT:-8080}:8080
     volumes:
       - &repositories
@@ -69,6 +79,13 @@ services:
         source: ${REPOMIND_LOCAL_REPOS:-.}
         target: /repos
         read_only: true
+      - &github-key
+        type: bind
+        source: ${REPOMIND_GITHUB_PRIVATE_KEY_FILE:-./.env.example}
+        target: /run/secrets/github-app.pem
+        read_only: true
+        # A wrong path must be an error, not a new empty directory.
+        bind: { create_host_path: false }
     networks: [database, public]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -84,7 +101,7 @@ services:
     <<: *app
     command: [worker]
     environment:
-      <<: *database
+      <<: [*database, *github]
       REPOMIND_SANDBOX: container
       REPOMIND_ANALYZER_SOCKET: /run/repomind/analyzer.sock
       REPOMIND_LOCAL_ROOTS: /repos
@@ -93,8 +110,12 @@ services:
       REPOMIND_KEEP_REVISIONS: ${REPOMIND_KEEP_REVISIONS:-5}
     volumes:
       - *repositories
+      - *github-key
       - analyzer-socket:/run/repomind
-    networks: [database]
+      - downloads:/downloads
+    # "public" is for downloads from GitHub. Source code is still parsed only in
+    # the analyzer, which has no network.
+    networks: [database, public]
     depends_on:
       migrate: { condition: service_completed_successfully }
       analyzer: { condition: service_healthy }
@@ -143,3 +164,5 @@ networks:
 volumes:
   postgres-data:
   analyzer-socket:
+  # Source code from GitHub, only while a job runs.
+  downloads:

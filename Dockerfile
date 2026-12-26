@@ -18,13 +18,16 @@ COPY migrations/ migrations/
 # A static binary, so it runs in an image that contains nothing else.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/repomind ./cmd/repomind
 # New volumes copy the owner of the directory they are mounted on.
-RUN mkdir -p /out/run/repomind
+RUN mkdir -p /out/run/repomind /out/downloads
 
 FROM scratch AS app
 COPY --from=build /out/repomind /app/repomind
 COPY --from=web /src/web/dist /app/web
 COPY --from=build --chown=10001:10001 /out/run/repomind /run/repomind
-ENV REPOMIND_WEB_DIR=/app/web
+COPY --from=build --chown=10001:10001 /out/downloads /downloads
+# To check that the other side of a connection really is GitHub.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENV REPOMIND_WEB_DIR=/app/web REPOMIND_DOWNLOAD_DIR=/downloads
 USER 10001:10001
 ENTRYPOINT ["/app/repomind"]
 CMD ["serve"]
