@@ -1,15 +1,17 @@
 # Status
 
-Last updated 2026-12-26, after Milestone 1 and the interface redesign. **Works** means it was run and checked.
+Last updated 2026-12-26, after Milestone 2. **Works** means it was run and checked.
 **Partial** names what is missing. Everything else is planned and has no code.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
 | Local repositories | Works | One directory, chosen by whoever runs the server |
-| GitHub repositories, revision selection | Planned, M2 | |
-| Accounts and workspaces | Planned, M2 | Every query already takes a workspace; there is only one |
+| GitHub repositories | Works | Any branch or commit. Checked with a public repository on GitHub and with a pretended GitHub; a private one on GitHub is untested |
+| Sign-in and accounts | Partial | Tested against a pretended GitHub. The app's settings were checked with GitHub, but no person has signed in yet |
+| Workspaces | Partial | One per account. No teams, no API tokens |
+| Index after a push | Partial | Tested with signed requests of our own. GitHub has not sent one, because that needs a public server |
 | Repository scanner, incremental indexing | Works | Unchanged files reuse cached analysis; links are always recomputed |
-| Revisions | Partial | The API can read older ones; the dashboard shows only the latest |
+| Revisions | Partial | You choose what to index. The API can read older ones; the dashboard shows only the latest |
 | Go and Python analysis | Works | |
 | JavaScript, TypeScript, Java, C, C++ analysis | Planned, M3 | |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
@@ -29,6 +31,9 @@ Last updated 2026-12-26, after Milestone 1 and the interface redesign. **Works**
 
 ## Known limitations
 
+- After access is removed on GitHub, an open session can read the index for up to five more minutes.
+- The rate limit counts connection addresses, so all visitors behind one proxy share it.
+- Compose serves plain HTTP. A public server needs HTTPS in front of it.
 - Callbacks, route handlers, reflection and calls between languages are not tracked.
 - Go files excluded by build tags are indexed, but names declared twice because of them stay
   unresolved.

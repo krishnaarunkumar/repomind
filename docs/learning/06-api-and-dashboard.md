@@ -30,6 +30,7 @@ flowchart LR
 
 - [`api`](../../web/src/api/client.ts) has a function per request. Its types come from the contract through
   [schema.d.ts](../../web/src/api/schema.d.ts), which is generated.
+- [`SessionGate`](../../web/src/session.tsx) shows the sign-in page until someone is signed in.
 - [`AppProvider`](../../web/src/AppContext.tsx) keeps the list of repositories and their jobs. It asks every 0.6 seconds while
   a job runs and every 15 seconds otherwise.
 - [`AppShell`](../../web/src/components/layout/AppShell.tsx) is the frame: top bar and command palette.
@@ -70,8 +71,8 @@ down after the job. Then open an address with an error:
 ## Trade-offs, limits and failures
 
 - **Polling instead of a live connection.** Simple, and it survives restarts. Progress arrives up to 0.6 seconds late.
-- **There is no sign-in yet.** [`workspace`](../../internal/api/api.go) always returns the same workspace. The server is
-  therefore published to your own computer only.
+- **Without a GitHub App there is no sign-in.** Everyone who reaches the server then shares one workspace, so it is published
+  to your own computer only. [Module 8](08-accounts-and-github.md) covers accounts.
 - **A ripple over folders is too wide.** If one function in a folder uses another folder, the whole folder counts. The
   impact report works on single functions.
 - **Old styles remain.** Pages from the prototype use `styles.css`; new parts use Tailwind.

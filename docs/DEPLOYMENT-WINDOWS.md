@@ -90,4 +90,5 @@ docker compose up -d --wait
 | `port is already allocated` or `access permissions` for the port | Set `REPOMIND_PORT` in `.env` to another number |
 | `path must be an existing directory inside a directory this server allows` | Use the path as the container sees it, under `/repos` |
 
-Do not put this server on a network. It has no sign-in, and Compose publishes it to `127.0.0.1` only.
+Do not put this server on a network yet. Compose publishes it to `127.0.0.1` only, without HTTPS, and it has no
+sign-in until you [connect GitHub](GITHUB.md).

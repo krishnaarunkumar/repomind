@@ -17,6 +17,7 @@ Reading these pages does not show that someone understands a module. That is che
 | 5 | [Impact, graph and search](05-impact-graph-search.md) | `graph`, `search` | 2 |
 | 6 | [API and dashboard](06-api-and-dashboard.md) | `service`, `api`, `web` | |
 | 7 | [Deployment](07-deployment.md) | `Dockerfile`, `compose.yaml` | 4 |
+| 8 | [Accounts and GitHub](08-accounts-and-github.md) | `github`, `service/accounts.go`, `api/auth.go` | 3, 6 |
 
 Every member should know this page and the basics of all modules. The owner of a module should also be
 able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](ASSESSMENT.md).
@@ -25,6 +26,7 @@ able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](A
 | --- | --- |
 | 0: correct call edges and honest impact reports | 1, 2, 5 |
 | 1: PostgreSQL, sandbox, API contract, dashboard, Compose | 3, 4, 6, 7 |
+| 2: accounts, workspaces, GitHub repositories | 8 |
 
 ## The idea in one minute
 
@@ -45,6 +47,9 @@ sequenceDiagram
     A->>D: add a job (queued)
     A-->>B: 202 and the job
     W->>D: claim the job
+    opt repository on GitHub
+        W->>W: download one commit
+    end
     W->>W: scan and hash files
     loop each new or changed file
         W->>S: file contents

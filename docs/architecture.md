@@ -6,14 +6,15 @@ application served by the API.
 ```text
 browser ──> api ──> service ──> PostgreSQL <── worker ──> analyzer (isolated)
                                                │
-                                               └── reads repositories
+                                               └── reads local repositories,
+                                                   downloads from GitHub
 ```
 
 | Process | Command | Does |
 | --- | --- | --- |
 | Migration | `repomind migrate` | Updates the schema once, before the others start |
 | API | `repomind serve` | REST API and dashboard. Never parses code |
-| Worker | `repomind worker` | Takes index jobs, reads files, stores revisions |
+| Worker | `repomind worker` | Takes index jobs, downloads or reads files, stores revisions |
 | Analyzer | `repomind analyzer` | Parses file contents in the [sandbox](SANDBOX.md) |
 
 ## Packages
@@ -22,6 +23,7 @@ browser ──> api ──> service ──> PostgreSQL <── worker ──> an
 - `internal/service`: every operation, with its workspace. The REST API uses it, and the MCP server
   will too.
 - `internal/api`: HTTP handlers, errors, dashboard files.
+- `internal/github`: sign-in, access checks and downloads.
 - `internal/scanner`: finds files, applies limits, computes hashes.
 - `internal/analyzer`: the interface, registry and one package per language.
 - `internal/sandbox`: runs analyzers in isolation and checks it.
@@ -37,12 +39,13 @@ browser ──> api ──> service ──> PostgreSQL <── worker ──> an
 1. A job is added to a table. A repository has at most one active job.
 2. A worker takes it with a 60-second lease that it keeps renewing. If the worker dies, another one
    starts the job again, at most three times.
-3. The scanner lists files and hashes. Unchanged files reuse their stored analysis.
-4. Other files are parsed in the sandbox. A file that fails is recorded, and is tried again next time.
-5. All relationships are resolved in memory.
-6. The result is written as a new revision in one transaction. Readers see the old revision or the
+3. For a GitHub repository, the worker downloads one commit into a temporary directory.
+4. The scanner lists files and hashes. Unchanged files reuse their stored analysis.
+5. Other files are parsed in the sandbox. A file that fails is recorded, and is tried again next time.
+6. All relationships are resolved in memory.
+7. The result is written as a new revision in one transaction. Readers see the old revision or the
    new one, never a mixture.
-7. Revisions beyond `REPOMIND_KEEP_REVISIONS` are removed.
+8. Revisions beyond `REPOMIND_KEEP_REVISIONS` are removed.
 
 ## Resolver rules
 
@@ -110,7 +113,9 @@ receivers typed in another file are usually unknown.
 - Repositories are mounted read-only and their code never runs. See [SANDBOX.md](SANDBOX.md).
 - Local repositories must be inside `REPOMIND_LOCAL_ROOTS`, checked after resolving links.
 - SQL uses parameters. Dashboard files are served from one directory, with a content security policy.
-- There is no authentication yet. The server listens on `127.0.0.1` unless told otherwise, and Compose
-  publishes it to this computer only.
+- With a GitHub App, every private route needs a session, and GitHub is asked whether the user may still
+  read a repository. See [decision 0004](decisions/0004-accounts-and-github.md).
+- Without one there is no authentication. The server listens on `127.0.0.1` unless told otherwise, and
+  Compose publishes it to this computer only.
 
 Current gaps are in [STATUS.md](STATUS.md).

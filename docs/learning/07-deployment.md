@@ -17,7 +17,7 @@ flowchart TD
     W <-->|socket on a shared volume| AN
 ```
 
-- [Dockerfile](../../Dockerfile) builds two images. `app` contains only our program and the dashboard, 27 MB, without a shell.
+- [Dockerfile](../../Dockerfile) builds two images. `app` contains only our program and the dashboard, 28 MB, without a shell.
   `analyzer` adds Python.
 - [compose.yaml](../../compose.yaml) describes the services, networks and volumes.
 - [main.go](../../cmd/repomind/main.go) is one program with several commands. `migrate`, `serve` and `worker` run in the
@@ -28,7 +28,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | postgres | database | Yes | No |
 | api | database and public | Yes | Read-only |
-| worker | database | Yes | Read-only |
+| worker | database and public | Yes | Read-only, and downloads from GitHub |
 | analyzer | None | No | No |
 
 ## Walkthrough: `docker compose up -d --build --wait`

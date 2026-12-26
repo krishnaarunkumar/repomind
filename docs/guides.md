@@ -4,8 +4,13 @@ Start the server with the guide for [Linux](DEPLOYMENT-LINUX.md) or [Windows](DE
 
 ## Add and index a repository
 
-On the start page, enter the path of a Git repository as the server sees it, for example
-`/repos/my-project`, and choose **Add repository**. The button in the top bar shows progress.
+With [GitHub connected](GITHUB.md), choose one of your repositories or paste the address of a public one,
+then a branch or commit. The branch on a repository's card switches to another one. The current city stays
+until the new one is ready.
+
+For a repository on the server's disk, enter its path as the server sees it, for example
+`/repos/my-project`. With accounts, only the first account can do this, under **This computer**. The button
+in the top bar shows progress.
 
 - **Re-index** analyses the files that changed.
 - **Rebuild** analyses every file.
@@ -53,7 +58,8 @@ what it relies on. Read the whole report:
 
 ## Use the API
 
-`openapi.yaml` describes every endpoint.
+`openapi.yaml` describes every endpoint. These examples work on a server without accounts; there are no API
+tokens yet.
 
 ```bash
 api=http://localhost:8080/api/v1/repositories

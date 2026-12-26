@@ -28,6 +28,17 @@ Before the worker accepts jobs, it asks an analyzer to report what it can reach.
 a network, a writable system directory, something that looks like a secret, or home directories, the
 worker stops. No setting turns this off.
 
+## Downloads from GitHub
+
+The worker downloads GitHub's archive of one commit and unpacks it outside the analyzer. No Git runs.
+
+- Only ordinary files that the scanner accepts are written, without permission to execute. Links, devices
+  and names that leave the directory are skipped, and every write goes through a handle that cannot leave
+  the directory.
+- The archive may have 1 GB, 4 GB unpacked and 500,000 entries.
+- Connections go to GitHub only, also after a redirect.
+- The files are deleted after the job. If the worker is killed, a later start deletes them.
+
 ## Checked
 
 On Linux on 2026-12-26, with both kinds of isolation:
@@ -38,7 +49,7 @@ On Linux on 2026-12-26, with both kinds of isolation:
 - From inside the analyzer container, the internet, the database and the repositories were out of
   reach, and the file system was read-only.
 
-Automated tests cover the bubblewrap case. The container checks were run by hand and are not automated
+Automated tests cover the bubblewrap case and hostile archives. The container checks were run by hand and are not automated
 yet.
 
 ## Limits
@@ -49,5 +60,5 @@ yet.
 - Analyzer processes in one container run as the same user and share a temporary directory. A
   compromised one could interfere with another repository that is being parsed at the same time.
 - A compromised analyzer can return false symbols for its own repository.
-- The worker is outside the sandbox. It lists files, computes hashes and reads the current commit.
+- The worker is outside the sandbox and, for GitHub, has internet access. It unpacks archives, lists files, computes hashes and reads the current commit.
 - The worker and the API can read everything under `REPOMIND_LOCAL_REPOS`.

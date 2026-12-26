@@ -4,7 +4,7 @@ Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and
 repository, records the evidence for each relationship, and reports what a change may affect.
 
 It is being built towards a hosted service that gives agents small, evidence-backed context for a
-task. **That part does not exist yet.** Today it indexes local Go and Python repositories and shows
+task. **That part does not exist yet.** Today it indexes Go and Python repositories from GitHub or a local disk and shows
 the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
 partial and what is planned.
 
@@ -18,7 +18,8 @@ You need Docker with Compose. Follow the guide for your system:
 In short: copy `.env.example` to `.env`, set `REPOMIND_DB_PASSWORD`, run
 `docker compose up -d --build --wait`, and open <http://localhost:8080>.
 
-There is no sign-in yet, so the server accepts connections from your own computer only.
+To sign in and use repositories from GitHub, follow [docs/GITHUB.md](docs/GITHUB.md). Either way, the server
+accepts connections from your own computer only.
 [docs/guides.md](docs/guides.md) explains the dashboard and the API.
 
 ## Language support
