@@ -112,7 +112,7 @@ func (r *pyResolver) call(file domain.FileMeta, _ domain.Symbol, call domain.Cal
 	case domain.BindingAmbiguous:
 		if name == call.Callee {
 			if sym, ok := r.idx.uniqueByName("python", name, domain.KindFunction, domain.KindClass); ok {
-				return uncertain(sym, "multiple_bindings")
+				return probable(sym, "multiple_bindings")
 			}
 			return unresolved("multiple_bindings")
 		}
@@ -155,7 +155,7 @@ func (r *pyResolver) verdictFor(t located, reason string) verdict {
 	if t.certain {
 		return confirmed(t.symbol, reason)
 	}
-	return uncertain(t.symbol, reason)
+	return probable(t.symbol, reason)
 }
 
 // selfCall resolves a method on the enclosing class. The runtime class may be
@@ -167,7 +167,7 @@ func (r *pyResolver) selfCall(class, name string) verdict {
 		if sym, unique := r.idx.uniqueByName("python", name, domain.KindMethod); unique {
 			for _, d := range r.descendants[class] {
 				if sym.ParentQualifiedName == d {
-					return uncertain(sym, "defined_in_subclass")
+					return probable(sym, "defined_in_subclass")
 				}
 			}
 		}
@@ -180,14 +180,14 @@ func (r *pyResolver) selfCall(class, name string) verdict {
 		replaced = replaced || r.assigns(d, name, 0)
 		if other, ok := r.method(d, name, 0); ok && !seen[other.symbol.ID] {
 			seen[other.symbol.ID] = true
-			overrides = append(overrides, target{other.symbol, domain.ConfidenceUncertain, "overriding_method"})
+			overrides = append(overrides, target{other.symbol, domain.ConfidenceProbable, "overriding_method"})
 		}
 	}
 	switch {
 	case len(overrides) > 0:
-		return verdict{targets: append([]target{{found.symbol, domain.ConfidenceUncertain, "overridden_method"}}, overrides...)}
+		return verdict{targets: append([]target{{found.symbol, domain.ConfidenceProbable, "overridden_method"}}, overrides...)}
 	case replaced:
-		return uncertain(found.symbol, "attribute_may_replace_method")
+		return probable(found.symbol, "attribute_may_replace_method")
 	}
 	reason := "same_class_call"
 	if found.symbol.ParentQualifiedName != class {
@@ -197,7 +197,7 @@ func (r *pyResolver) selfCall(class, name string) verdict {
 }
 
 // superCall resolves super().name(). A subclass with several bases can place
-// another class between this one and its base, so that case stays uncertain.
+// another class between this one and its base, so that case stays probable.
 func (r *pyResolver) superCall(class, name string) verdict {
 	found, ok := r.inherited(class, name, 0)
 	if !ok {

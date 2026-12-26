@@ -2,7 +2,7 @@
 //
 // An edge is confirmed only when the analyzer established what the called name
 // is bound to and exactly one declaration fits. Plausible matches without that
-// evidence are uncertain. Everything else is recorded as an unresolved call
+// evidence are probable. Everything else is recorded as an unresolved call
 // site rather than guessed or dropped.
 package resolver
 
@@ -15,8 +15,6 @@ import (
 )
 
 type Input struct {
-	RepoID     int64
-	RepoPath   string
 	ModulePath string
 	Files      []domain.FileMeta
 	Symbols    []domain.Symbol
@@ -51,8 +49,8 @@ func confirmed(sym domain.Symbol, reason string) verdict {
 	return verdict{targets: []target{{sym, domain.ConfidenceConfirmed, reason}}}
 }
 
-func uncertain(sym domain.Symbol, reason string) verdict {
-	return verdict{targets: []target{{sym, domain.ConfidenceUncertain, reason}}}
+func probable(sym domain.Symbol, reason string) verdict {
+	return verdict{targets: []target{{sym, domain.ConfidenceProbable, reason}}}
 }
 
 func unresolved(reason string) verdict {
@@ -116,7 +114,7 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 			res.ImportFiles[imp.ID] = fileID
 		}
 		addEdge(domain.Edge{
-			SrcFileID: f.ID, DstExternal: &name, Kind: domain.RelationImports,
+			DstExternal: &name, Kind: domain.RelationImports,
 			Confidence: domain.ConfidenceConfirmed, Reason: "explicit_import",
 			FileID: f.ID, Line: imp.Line, Col: 1,
 		})
@@ -150,7 +148,7 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 		for _, t := range v.targets {
 			dst := t.symbol.ID
 			addEdge(domain.Edge{
-				SrcSymbolID: call.EnclosingSymbolID, SrcFileID: f.ID, DstSymbolID: &dst,
+				SrcSymbolID: call.EnclosingSymbolID, DstSymbolID: &dst,
 				Kind: domain.RelationCalls, Confidence: t.confidence, Reason: t.reason,
 				FileID: f.ID, Line: call.Line, Col: call.Col,
 			})
@@ -197,11 +195,11 @@ func (idx symbolIndex) uniqueByName(language, name string, kinds ...domain.Symbo
 	return found, count == 1
 }
 
-// guess offers the only method or function with this name as an uncertain
+// guess offers the only method or function with this name as an probable
 // match for a receiver whose type is unknown.
 func (idx symbolIndex) guess(language, name, reason string) verdict {
 	if sym, ok := idx.uniqueByName(language, name, domain.KindMethod, domain.KindFunction); ok {
-		return uncertain(sym, "unique_method_name")
+		return probable(sym, "unique_method_name")
 	}
 	return unresolved(reason)
 }

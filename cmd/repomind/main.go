@@ -1,3 +1,4 @@
+// Command repomind runs every part of RepoMind.
 package main
 
 import (
@@ -6,11 +7,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,189 +27,265 @@ import (
 	"repomind/internal/domain"
 	"repomind/internal/indexer"
 	"repomind/internal/jobs"
-	"repomind/internal/search"
-	"repomind/internal/store/sqlite"
+	"repomind/internal/sandbox"
+	"repomind/internal/service"
+	"repomind/internal/store/postgres"
 )
+
+const usage = `RepoMind: codebase intelligence for AI coding agents
+
+Usage:
+  repomind migrate                    Create or update the database schema
+  repomind serve [--with-worker]      Serve the API and dashboard
+  repomind worker                     Run index jobs from the queue
+  repomind index --repo PATH [--full] Index a local repository now
+  repomind analyzer                   Serve isolated analyzers (analyzer container)
+  repomind healthcheck URL|SOCKET     Exit with 0 when a service is healthy
+  repomind version
+
+Settings come from environment variables; see .env.example.
+`
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
+		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	var err error
-	switch os.Args[1] {
-	case "serve":
-		err = runServe(os.Args[2:])
-	case "index":
-		err = runIndex(os.Args[2:])
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	commands := map[string]func(context.Context, *slog.Logger, []string) error{
+		"migrate": runMigrate, "serve": runServe, "worker": runWorker, "index": runIndex,
+		"analyzer": runAnalyzer, "analyze": runAnalyze, "healthcheck": runHealthcheck,
+	}
+	name, args := os.Args[1], os.Args[2:]
+	switch name {
 	case "version", "--version", "-v":
-		fmt.Printf("repomind %s\n", config.Default().Version)
+		fmt.Println("repomind " + config.Version)
 		return
 	case "help", "--help", "-h":
-		usage()
+		fmt.Print(usage)
 		return
-	default:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", os.Args[1])
-		usage()
+	}
+	run, ok := commands[name]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", name, usage)
 		os.Exit(2)
 	}
-	if err != nil {
+	if err := run(ctx, log, args); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "error:", err)
+		stop()
 		os.Exit(1)
 	}
-}
-
-func usage() {
-	fmt.Fprintln(os.Stderr, `RepoMind — local read-only codebase intelligence
-
-Usage:
-  repomind serve [--addr :8080] [--db repomind.db] [--web web/dist]
-  repomind index --repo PATH [--db repomind.db] [--full]
-  repomind version`)
 }
 
 func newRegistry() *analyzer.Registry {
 	return analyzer.NewRegistry(goanalyzer.New(), pythonanalyzer.New())
 }
 
-func runServe(args []string) error {
-	cfg := config.Default()
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "HTTP listen address")
-	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "SQLite database path")
-	fs.StringVar(&cfg.WebDir, "web", cfg.WebDir, "Built dashboard directory")
-	fs.Int64Var(&cfg.MaxFileBytes, "max-file-bytes", cfg.MaxFileBytes, "Maximum source file size to index")
-	fs.IntVar(&cfg.Workers, "workers", cfg.Workers, "Concurrent file parser workers")
-	if err := fs.Parse(args); err != nil {
+func openStore(ctx context.Context) (config.Config, *postgres.Store, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return cfg, nil, err
+	}
+	if err := cfg.RequireDatabase(); err != nil {
+		return cfg, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, cfg.StartupTimeout)
+	defer cancel()
+	store, err := postgres.Open(ctx, cfg.DatabaseURL)
+	return cfg, store, err
+}
+
+// openReadyStore also requires the schema to match this build.
+func openReadyStore(ctx context.Context) (config.Config, *postgres.Store, error) {
+	cfg, store, err := openStore(ctx)
+	if err != nil {
+		return cfg, nil, err
+	}
+	if err := store.Ready(ctx); err != nil {
+		store.Close()
+		return cfg, nil, err
+	}
+	return cfg, store, nil
+}
+
+func runMigrate(ctx context.Context, log *slog.Logger, _ []string) error {
+	_, store, err := openStore(ctx)
+	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	store, err := sqlite.Open(ctx, cfg.DBPath)
-	if err != nil {
-		return fmt.Errorf("open store: %w", err)
-	}
 	defer store.Close()
-	if err := store.ResetInterruptedJobs(ctx); err != nil {
-		return fmt.Errorf("recover jobs: %w", err)
+	if err := store.Migrate(ctx); err != nil {
+		return err
 	}
-	ix := indexer.New(indexer.Options{
-		Store: store, Registry: newRegistry(), MaxFileBytes: cfg.MaxFileBytes, Workers: cfg.Workers,
-	})
-	runner := jobs.New(store, ix)
-	defer runner.Close()
-	server := api.New(store, runner, search.New(store), cfg.WebDir, cfg.Version)
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           server.Router(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-	errCh := make(chan error, 1)
-	go func() {
-		log.Printf("RepoMind %s listening on %s (db: %s)", cfg.Version, cfg.Addr, cfg.DBPath)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
-		}
-		close(errCh)
-	}()
-	select {
-	case err := <-errCh:
-		if err != nil {
-			return err
-		}
-	case <-ctx.Done():
-		log.Println("shutting down RepoMind")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
-	}
+	log.Info("the database schema is up to date")
 	return nil
 }
 
-func runIndex(args []string) error {
-	cfg := config.Default()
-	fs := flag.NewFlagSet("index", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	var repoPath string
-	var full bool
-	fs.StringVar(&repoPath, "repo", "", "Local Git repository path")
-	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "SQLite database path")
-	fs.BoolVar(&full, "full", false, "Reparse every file")
-	fs.Int64Var(&cfg.MaxFileBytes, "max-file-bytes", cfg.MaxFileBytes, "Maximum source file size to index")
-	fs.IntVar(&cfg.Workers, "workers", cfg.Workers, "Concurrent file parser workers")
+func newWorker(ctx context.Context, cfg config.Config, store *postgres.Store, log *slog.Logger) (*jobs.Worker, error) {
+	var box sandbox.Sandbox = sandbox.Bubblewrap{}
+	if cfg.Sandbox == config.SandboxContainer {
+		box = sandbox.Container{Socket: cfg.AnalyzerSocket}
+	}
+	if err := sandbox.Verify(ctx, box); err != nil {
+		return nil, err
+	}
+	log.Info("analysis sandbox verified", "sandbox", box.Name())
+	return jobs.NewWorker(store, indexer.New(indexer.Options{
+		Store: store, Registry: newRegistry(), Sandbox: box,
+		MaxFileBytes: cfg.MaxFileBytes, Workers: cfg.Workers, KeepRevisions: cfg.KeepRevisions,
+	}), log), nil
+}
+
+func runServe(ctx context.Context, log *slog.Logger, args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	withWorker := fs.Bool("with-worker", false, "also run index jobs in this process")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if repoPath == "" {
-		return errors.New("--repo is required")
-	}
-	abs, err := filepath.Abs(repoPath)
-	if err != nil {
-		return err
-	}
-	info, err := os.Stat(abs)
-	if err != nil || !info.IsDir() {
-		return errors.New("repository path must be an existing directory")
-	}
-	if _, err := os.Stat(filepath.Join(abs, ".git")); err != nil {
-		return errors.New("repository path must be a local Git repository")
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	store, err := sqlite.Open(ctx, cfg.DBPath)
+	cfg, store, err := openReadyStore(ctx)
 	if err != nil {
 		return err
 	}
 	defer store.Close()
-	repo, err := findOrCreateRepo(ctx, store, abs)
+	ctx, cancel := context.WithCancel(ctx)
+	var background sync.WaitGroup
+	defer background.Wait()
+	defer cancel()
+	if *withWorker {
+		worker, err := newWorker(ctx, cfg, store, log)
+		if err != nil {
+			return err
+		}
+		background.Go(func() { _ = worker.Run(ctx) })
+	}
+	svc := service.New(store, newRegistry(), cfg.LocalRoots)
+	return listen(ctx, log, cfg.Addr, api.New(svc, cfg.WebDir, config.Version, log).Router())
+}
+
+func runWorker(ctx context.Context, log *slog.Logger, _ []string) error {
+	cfg, store, err := openReadyStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	worker, err := newWorker(ctx, cfg, store, log)
+	if err != nil {
+		return err
+	}
+	return worker.Run(ctx)
+}
+
+func listen(ctx context.Context, log *slog.Logger, addr string, handler http.Handler) error {
+	srv := &http.Server{
+		Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second,
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	log.Info("listening", "address", addr, "version", config.Version)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
+}
+
+func runIndex(ctx context.Context, log *slog.Logger, args []string) error {
+	fs := flag.NewFlagSet("index", flag.ContinueOnError)
+	path := fs.String("repo", "", "local Git repository")
+	full := fs.Bool("full", false, "analyse every file again")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *path == "" {
+		return errors.New("--repo is required")
+	}
+	abs, err := filepath.Abs(*path)
+	if err != nil {
+		return err
+	}
+	cfg, store, err := openReadyStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	worker, err := newWorker(ctx, cfg, store, log)
+	if err != nil {
+		return err
+	}
+	// Whoever runs this command chose the directory, so it is the allowed root.
+	repo, err := service.New(store, newRegistry(), []string{abs}).AddLocalRepository(ctx, postgres.DefaultWorkspace, abs)
+	var known *service.Error
+	if errors.As(err, &known) && known.Code == "repo_exists" {
+		resolved, linkErr := filepath.EvalSymlinks(abs)
+		if linkErr != nil {
+			return linkErr
+		}
+		repo, err = store.FindRepo(ctx, postgres.DefaultWorkspace, domain.ProviderLocal, resolved)
+	}
 	if err != nil {
 		return err
 	}
 	mode := domain.IndexIncremental
-	if full {
+	if *full {
 		mode = domain.IndexFull
 	}
-	job, err := store.CreateJob(ctx, repo.ID, mode)
+	summary, err := worker.RunNow(ctx, repo.ID, mode)
 	if err != nil {
 		return err
 	}
-	_ = store.StartJob(ctx, job.ID, 0)
-	ix := indexer.New(indexer.Options{
-		Store: store, Registry: newRegistry(), MaxFileBytes: cfg.MaxFileBytes, Workers: cfg.Workers,
-	})
-	last := time.Time{}
-	summary, indexErr := ix.Index(ctx, repo, mode, func(phase string, done, total, changed int) {
-		if phase != "done" && time.Since(last) < 120*time.Millisecond {
-			return
-		}
-		last = time.Now()
-		_ = store.UpdateJobProgress(context.Background(), job.ID, phase, done, total, changed)
-	})
-	if indexErr != nil {
-		_ = store.FinishJob(context.Background(), job.ID, "failed", indexErr.Error())
-		return indexErr
-	}
-	_ = store.FinishJob(context.Background(), job.ID, "succeeded", "")
-	summary.JobID = job.ID
-	out, _ := json.MarshalIndent(summary, "", "  ")
-	fmt.Println(string(out))
-	return nil
+	out := json.NewEncoder(os.Stdout)
+	out.SetIndent("", "  ")
+	return out.Encode(summary)
 }
 
-func findOrCreateRepo(ctx context.Context, store *sqlite.Store, abs string) (domain.Repo, error) {
-	repos, err := store.ListRepos(ctx)
-	if err != nil {
-		return domain.Repo{}, err
+func runAnalyzer(ctx context.Context, log *slog.Logger, _ []string) error {
+	socket := os.Getenv("REPOMIND_ANALYZER_SOCKET")
+	if socket == "" {
+		return errors.New("REPOMIND_ANALYZER_SOCKET is required")
 	}
-	for _, r := range repos {
-		if r.Path == abs {
-			return r, nil
+	log.Info("serving analyzers", "socket", socket)
+	return sandbox.ListenAndServe(ctx, socket)
+}
+
+// runAnalyze is the process inside the sandbox. It is started by RepoMind, not
+// by people, so it is left out of the usage text.
+func runAnalyze(ctx context.Context, _ *slog.Logger, _ []string) error {
+	return sandbox.Serve(ctx, newRegistry(), os.Stdin, os.Stdout)
+}
+
+// runHealthcheck lets containers check themselves without curl or a shell.
+func runHealthcheck(ctx context.Context, _ *slog.Logger, args []string) error {
+	if len(args) != 1 {
+		return errors.New("give one URL or socket path")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if !strings.HasPrefix(args[0], "http://") {
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", args[0])
+		if err != nil {
+			return err
 		}
+		return conn.Close()
 	}
-	return store.CreateRepo(ctx, abs, filepath.Base(abs))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, args[0], nil)
+	if err != nil {
+		return err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("unhealthy: %s", res.Status)
+	}
+	return nil
 }

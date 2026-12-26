@@ -14,9 +14,9 @@ func impactOf(t *testing.T, files map[string]string, qn, direction string) domai
 	t.Helper()
 	ctx := context.Background()
 	store, repo, symbols, edges := indexFiles(t, files)
-	calls, err := store.CallSitesByRepo(ctx, repo.ID)
+	calls, err := store.UnresolvedCalls(ctx, repo.Revision.ID)
 	if err != nil {
-		t.Fatalf("CallSitesByRepo: %v", err)
+		t.Fatalf("UnresolvedCalls: %v", err)
 	}
 	target, ok := findSymbol(symbols, qn)
 	if !ok {

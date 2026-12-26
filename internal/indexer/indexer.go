@@ -1,334 +1,346 @@
+// Package indexer turns a source directory into an index snapshot.
 package indexer
 
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"repomind/internal/analyzer"
 	"repomind/internal/domain"
 	"repomind/internal/resolver"
+	"repomind/internal/sandbox"
 	"repomind/internal/scanner"
-	"repomind/internal/store/sqlite"
 )
 
-type Indexer interface {
-	Index(ctx context.Context, repo domain.Repo, mode domain.IndexMode, progress func(phase string, done, total, changed int)) (domain.IndexSummary, error)
+type Store interface {
+	Files(ctx context.Context, revisionID int64) ([]domain.FileMeta, error)
+	CachedAnalyses(ctx context.Context, repoID int64, keys []string) (map[string]*domain.ParseResult, error)
+	CacheAnalysis(ctx context.Context, repoID int64, key string, result *domain.ParseResult) error
+	SaveSnapshot(ctx context.Context, v domain.Revision, snap domain.Snapshot, keep int) (domain.Revision, error)
 }
 
 type Options struct {
-	Store        *sqlite.Store
-	Registry     *analyzer.Registry
-	Scanner      scanner.Scanner
-	Resolver     resolver.Resolver
-	MaxFileBytes int64
-	Workers      int
+	Store         Store
+	Registry      *analyzer.Registry
+	Sandbox       sandbox.Sandbox
+	MaxFileBytes  int64
+	Workers       int
+	KeepRevisions int
 }
 
 type Service struct {
-	store        *sqlite.Store
-	registry     *analyzer.Registry
-	scanner      scanner.Scanner
-	resolver     resolver.Resolver
-	maxFileBytes int64
-	workers      int
+	opts     Options
+	scanner  *scanner.Scanner
+	resolver *resolver.StaticResolver
+	versions map[string]string
 }
 
 func New(opts Options) *Service {
-	workers := opts.Workers
-	if workers <= 0 {
-		workers = 4
+	if opts.Workers <= 0 {
+		opts.Workers = 4
 	}
-	maxFileBytes := opts.MaxFileBytes
-	if maxFileBytes <= 0 {
-		maxFileBytes = 2 << 20
+	if opts.MaxFileBytes <= 0 {
+		opts.MaxFileBytes = 2 << 20
 	}
-	sc := opts.Scanner
-	if sc == nil {
-		sc = scanner.New()
+	if opts.KeepRevisions <= 0 {
+		opts.KeepRevisions = 5
 	}
-	res := opts.Resolver
-	if res == nil {
-		res = resolver.New()
+	versions := make(map[string]string)
+	for _, d := range opts.Registry.Descriptors() {
+		versions[d.Language] = d.Version
 	}
-	return &Service{
-		store: opts.Store, registry: opts.Registry, scanner: sc, resolver: res,
-		maxFileBytes: maxFileBytes, workers: workers,
-	}
+	return &Service{opts: opts, scanner: scanner.New(), resolver: resolver.New(), versions: versions}
 }
 
-type parseOutcome struct {
-	index  int
-	cand   scanner.Candidate
-	result *domain.ParseResult
-	err    error
-}
+// Progress receives the phase and the number of files done, in total, and
+// changed. It may be called from several goroutines, but never concurrently.
+type Progress func(phase string, done, total, changed int)
 
-func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.IndexMode, progress func(phase string, done, total, changed int)) (domain.IndexSummary, error) {
+// Index builds and publishes a snapshot of repo. The previous snapshot stays
+// current until the new one is complete.
+func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.IndexMode, progress Progress) (domain.IndexSummary, error) {
 	started := time.Now()
-	if mode != domain.IndexFull && mode != domain.IndexIncremental {
-		mode = domain.IndexIncremental
-	}
 	if progress == nil {
 		progress = func(string, int, int, int) {}
 	}
 	summary := domain.IndexSummary{RepoID: repo.ID, Mode: mode}
-	if err := s.store.SetRepoStatus(ctx, repo.ID, "indexing"); err != nil {
-		return summary, err
-	}
-	fail := func(err error) (domain.IndexSummary, error) {
-		_ = s.store.SetRepoIndexError(context.Background(), repo.ID, err.Error())
-		return summary, err
-	}
-
-	modulePath, _ := readModulePath(repo.Path)
 	progress("scanning", 0, 0, 0)
-	candidates, err := s.scanner.Scan(ctx, repo.Path, scanner.Options{MaxFileBytes: s.maxFileBytes})
+	modulePath, _ := readModulePath(repo.Path) // Absent in most repositories.
+	scan, err := s.scanner.Scan(ctx, repo.Path, scanner.Options{MaxFileBytes: s.opts.MaxFileBytes, Extensions: s.opts.Registry.Extensions()})
 	if err != nil {
-		return fail(fmt.Errorf("scan repository: %w", err))
+		return summary, fmt.Errorf("scan repository: %w", err)
 	}
-	existing, err := s.store.ListFiles(ctx, repo.ID)
-	if err != nil {
-		return fail(err)
-	}
-	existingByRel := make(map[string]domain.FileMeta, len(existing))
-	for _, f := range existing {
-		existingByRel[f.RelPath] = f
-	}
-	candidateByRel := make(map[string]scanner.Candidate, len(candidates))
-	for _, c := range candidates {
-		candidateByRel[c.RelPath] = c
+	summary.FilesTotal = len(scan.Files)
+	summary.Commit = gitCommit(ctx, repo.Path)
+	if summary.FilesRemoved, err = s.countRemoved(ctx, repo, scan.Files); err != nil {
+		return summary, err
 	}
 
-	var toParse []scanner.Candidate
-	skipped := 0
-	for _, c := range candidates {
-		prev, exists := existingByRel[c.RelPath]
-		if mode == domain.IndexIncremental && exists && prev.ContentHash == c.Hash {
-			skipped++
-			continue
+	keys := make([]string, len(scan.Files))
+	for i, c := range scan.Files {
+		keys[i] = s.cacheKey(c, modulePath)
+	}
+	cached := map[string]*domain.ParseResult{}
+	if mode != domain.IndexFull {
+		if cached, err = s.opts.Store.CachedAnalyses(ctx, repo.ID, keys); err != nil {
+			return summary, fmt.Errorf("load earlier analyses: %w", err)
 		}
-		toParse = append(toParse, c)
 	}
-	summary.FilesTotal = len(candidates)
-	summary.FilesSkipped = skipped
-	summary.FilesChanged = len(toParse)
-	progress("parsing", 0, len(toParse), len(toParse))
+	files := make([]analysedFile, len(scan.Files))
+	var todo []int
+	for i, c := range scan.Files {
+		files[i] = analysedFile{
+			meta: domain.FileMeta{
+				RelPath: c.RelPath, Language: c.Language, ContentHash: c.Hash,
+				SizeBytes: c.SizeBytes, LineCount: c.LineCount, ParseStatus: domain.ParseStatusParsed,
+			},
+			result: cached[keys[i]],
+		}
+		if files[i].result == nil {
+			todo = append(todo, i)
+		}
+	}
+	summary.FilesChanged = len(todo)
+	summary.FilesSkipped = len(files) - len(todo)
 
-	outcomes := make(chan parseOutcome, s.workers)
-	jobs := make(chan struct {
-		idx  int
-		cand scanner.Candidate
-	})
-	workerCtx, cancelWorkers := context.WithCancel(ctx)
-	defer cancelWorkers()
-	for i := 0; i < s.workers; i++ {
-		go func() {
-			for job := range jobs {
-				if workerCtx.Err() != nil {
-					return
-				}
-				cand := job.cand
-				result, parseErr := s.parseFile(workerCtx, repo.ID, modulePath, cand)
-				select {
-				case outcomes <- parseOutcome{index: job.idx, cand: cand, result: result, err: parseErr}:
-				case <-workerCtx.Done():
-					return
-				}
-			}
-		}()
+	diagnostics := make([]domain.Diagnostic, 0, len(scan.Skipped))
+	for _, skip := range scan.Skipped {
+		diagnostics = append(diagnostics, domain.Diagnostic{File: skip.RelPath, Severity: "warning", Code: skip.Code, Message: skip.Message})
 	}
+	failures, err := s.analyse(ctx, repo.ID, modulePath, scan.Files, keys, todo, files, progress)
+	if err != nil {
+		return summary, err
+	}
+	summary.FilesFailed = len(failures)
+	diagnostics = append(diagnostics, failures...)
+	for i := range diagnostics {
+		clean(&diagnostics[i].File, &diagnostics[i].Message)
+	}
+
+	progress("resolving", len(todo), len(todo), len(todo))
+	snap := assemble(files)
+	snap.Diagnostics = diagnostics
+	counts, err := s.resolve(ctx, modulePath, &snap)
+	if err != nil {
+		return summary, fmt.Errorf("resolve relationships: %w", err)
+	}
+
+	progress("saving", len(todo), len(todo), len(todo))
+	revision, err := s.opts.Store.SaveSnapshot(ctx, domain.Revision{
+		RepoID: repo.ID, Commit: summary.Commit, TreeHash: treeHash(snap.Files), Counts: counts, Languages: languages(snap.Files),
+	}, snap, s.opts.KeepRevisions)
+	if err != nil {
+		return summary, fmt.Errorf("save index: %w", err)
+	}
+	summary.RevisionID, summary.Counts = revision.ID, counts
+	summary.DurationMS = time.Since(started).Milliseconds()
+	progress("done", len(todo), len(todo), len(todo))
+	return summary, nil
+}
+
+func (s *Service) countRemoved(ctx context.Context, repo domain.Repo, current []scanner.Candidate) (int, error) {
+	if repo.Revision == nil {
+		return 0, nil
+	}
+	previous, err := s.opts.Store.Files(ctx, repo.Revision.ID)
+	if err != nil {
+		return 0, fmt.Errorf("load previous files: %w", err)
+	}
+	present := make(map[string]bool, len(current))
+	for _, c := range current {
+		present[c.RelPath] = true
+	}
+	removed := 0
+	for _, f := range previous {
+		if !present[f.RelPath] {
+			removed++
+		}
+	}
+	return removed, nil
+}
+
+// cacheKey covers everything a parse result depends on.
+func (s *Service) cacheKey(c scanner.Candidate, modulePath string) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{c.Language, s.versions[c.Language], modulePath, c.RelPath, c.Hash}, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// analyse fills in files[i].result for every i in todo. A file that cannot be
+// analysed becomes a diagnostic; only infrastructure failures end the run.
+func (s *Service) analyse(ctx context.Context, repoID int64, modulePath string, candidates []scanner.Candidate, keys []string,
+	todo []int, files []analysedFile, progress Progress) ([]domain.Diagnostic, error) {
+	progress("parsing", 0, len(todo), len(todo))
+	if len(todo) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	queue := make(chan int)
 	go func() {
-		defer close(jobs)
-		for i, c := range toParse {
+		defer close(queue)
+		for _, i := range todo {
 			select {
-			case jobs <- struct {
-				idx  int
-				cand scanner.Candidate
-			}{idx: i, cand: c}:
-			case <-workerCtx.Done():
+			case queue <- i:
+			case <-ctx.Done():
 				return
 			}
 		}
 	}()
-
-	pending := make(map[int]parseOutcome)
-	done := 0
-	flush := func(expected int) (int, error) {
-		for {
-			out, ok := pending[expected]
-			if !ok {
-				return expected, nil
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		done     int
+		failures = make(map[int]domain.Diagnostic)
+	)
+	for range min(s.opts.Workers, len(todo)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var session sandbox.Session
+			defer func() {
+				if session != nil {
+					_ = session.Close()
+				}
+			}()
+			for i := range queue {
+				if session == nil {
+					var err error
+					if session, err = s.opts.Sandbox.Open(ctx); err != nil {
+						cancel(fmt.Errorf("start analyzer sandbox: %w", err))
+						return
+					}
+				}
+				result, err := s.parseFile(ctx, session, modulePath, candidates[i])
+				if ctx.Err() != nil {
+					return
+				}
+				if errors.Is(err, sandbox.ErrSession) {
+					// The file broke its process. Carry on with a new one.
+					_ = session.Close()
+					session = nil
+				}
+				if err == nil {
+					cleanResult(result)
+					if err := s.opts.Store.CacheAnalysis(ctx, repoID, keys[i], result); err != nil {
+						cancel(fmt.Errorf("store analysis: %w", err))
+						return
+					}
+				}
+				mu.Lock()
+				if err != nil {
+					files[i].meta.ParseStatus = domain.ParseStatusError
+					failures[i] = domain.Diagnostic{File: candidates[i].RelPath, Severity: "error", Code: "parse_failed", Message: err.Error()}
+				} else {
+					files[i].result = result
+				}
+				done++
+				progress("parsing", done, len(todo), len(todo))
+				mu.Unlock()
 			}
-			delete(pending, expected)
-			meta := domain.FileMeta{
-				RelPath: out.cand.RelPath, Language: out.cand.Language, ContentHash: out.cand.Hash,
-				SizeBytes: out.cand.SizeBytes, LineCount: out.cand.LineCount, ParseStatus: "parsed",
-			}
-			parseResult := out.result
-			if out.err != nil {
-				summary.FilesFailed++
-				meta.ParseStatus = "error"
-				parseResult = nil
-			}
-			if _, err := s.store.SaveFileAnalysis(ctx, repo.ID, meta, parseResult); err != nil {
-				return expected, err
-			}
-			done++
-			expected++
-			progress("parsing", done, len(toParse), len(toParse))
+		}()
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
+	out := make([]domain.Diagnostic, 0, len(failures))
+	for _, i := range todo {
+		if d, ok := failures[i]; ok {
+			out = append(out, d)
 		}
 	}
-	expected := 0
-	for done < len(toParse) {
-		select {
-		case <-ctx.Done():
-			cancelWorkers()
-			return fail(ctx.Err())
-		case out := <-outcomes:
-			pending[out.index] = out
-			var err error
-			expected, err = flush(expected)
-			if err != nil {
-				cancelWorkers()
-				return fail(err)
-			}
-		}
-	}
-
-	// Delete files that are no longer candidates (removed, excluded or too large).
-	for _, f := range existing {
-		if _, stillPresent := candidateByRel[f.RelPath]; stillPresent {
-			continue
-		}
-		if err := s.store.DeleteFile(ctx, f.ID); err != nil {
-			return fail(err)
-		}
-		summary.FilesRemoved++
-	}
-
-	if len(toParse) > 0 || summary.FilesRemoved > 0 {
-		if err := s.store.LinkParents(ctx, repo.ID); err != nil {
-			return fail(fmt.Errorf("link parent symbols: %w", err))
-		}
-		progress("resolving", done, len(toParse), len(toParse))
-		resolution, err := s.resolveRepo(ctx, repo, modulePath)
-		if err != nil {
-			return fail(fmt.Errorf("resolve relationships: %w", err))
-		}
-		if err := s.store.SaveResolution(ctx, repo.ID, resolution); err != nil {
-			return fail(err)
-		}
-		summary.Edges = len(resolution.Edges)
-		summary.UnresolvedCalls = resolution.UnresolvedCalls
-		summary.ExternalCalls = resolution.ExternalCalls
-		for _, e := range resolution.Edges {
-			if e.Confidence == domain.ConfidenceConfirmed {
-				summary.ConfirmedEdges++
-			} else {
-				summary.UncertainEdges++
-			}
-		}
-		symbols, err := s.store.SymbolsByRepo(ctx, repo.ID)
-		if err != nil {
-			return fail(err)
-		}
-		summary.Symbols = len(symbols)
-	} else {
-		symbols, err := s.store.SymbolsByRepo(ctx, repo.ID)
-		if err != nil {
-			return fail(err)
-		}
-		summary.Symbols = len(symbols)
-		edges, err := s.store.EdgesByRepo(ctx, repo.ID)
-		if err != nil {
-			return fail(err)
-		}
-		summary.Edges = len(edges)
-		for _, e := range edges {
-			if e.Confidence == domain.ConfidenceConfirmed {
-				summary.ConfirmedEdges++
-			} else {
-				summary.UncertainEdges++
-			}
-		}
-		calls, err := s.store.CallSitesByRepo(ctx, repo.ID)
-		if err != nil {
-			return fail(err)
-		}
-		for _, c := range calls {
-			switch c.Resolution {
-			case domain.CallUnresolved:
-				summary.UnresolvedCalls++
-			case domain.CallExternal:
-				summary.ExternalCalls++
-			}
-		}
-	}
-
-	commit := gitCommit(ctx, repo.Path)
-	now := time.Now().UTC()
-	if err := s.store.MarkRepoIndexed(ctx, repo.ID, commit, now); err != nil {
-		return fail(err)
-	}
-	summary.Commit = commit
-	summary.DurationMS = time.Since(started).Milliseconds()
-	progress("done", done, len(toParse), len(toParse))
-	return summary, nil
+	return out, nil
 }
 
-func (s *Service) parseFile(ctx context.Context, repoID int64, modulePath string, cand scanner.Candidate) (*domain.ParseResult, error) {
-	a, ok := s.registry.AnalyzerFor(cand.Language)
-	if !ok {
-		return nil, fmt.Errorf("no analyzer for language %q", cand.Language)
-	}
-	f, err := os.Open(cand.AbsPath)
+func (s *Service) parseFile(ctx context.Context, session sandbox.Session, modulePath string, c scanner.Candidate) (*domain.ParseResult, error) {
+	f, err := os.Open(c.AbsPath)
 	if err != nil {
-		return nil, err
+		return nil, errors.New("the file could not be opened")
 	}
 	defer f.Close()
-	content, err := io.ReadAll(io.LimitReader(f, s.maxFileBytes+1))
+	content, err := io.ReadAll(io.LimitReader(f, s.opts.MaxFileBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, errors.New("the file could not be read")
 	}
-	if int64(len(content)) > s.maxFileBytes {
-		return nil, fmt.Errorf("file exceeds max size of %d bytes", s.maxFileBytes)
+	sum := sha256.Sum256(content)
+	if hex.EncodeToString(sum[:]) != c.Hash {
+		return nil, errors.New("the file changed while it was being indexed")
 	}
-	return a.Parse(ctx, domain.FileInput{
-		RepoID: repoID, RelPath: cand.RelPath, Language: cand.Language, Content: content, ModulePath: modulePath,
-	})
+	return session.Analyze(ctx, domain.FileInput{RelPath: c.RelPath, Language: c.Language, Content: content, ModulePath: modulePath})
 }
 
-func (s *Service) resolveRepo(ctx context.Context, repo domain.Repo, modulePath string) (domain.Resolution, error) {
-	files, err := s.store.ListFiles(ctx, repo.ID)
-	if err != nil {
-		return domain.Resolution{}, err
-	}
-	symbols, err := s.store.SymbolsByRepo(ctx, repo.ID)
-	if err != nil {
-		return domain.Resolution{}, err
-	}
-	imports, err := s.store.ImportsByRepo(ctx, repo.ID)
-	if err != nil {
-		return domain.Resolution{}, err
-	}
-	calls, err := s.store.CallSitesByRepo(ctx, repo.ID)
-	if err != nil {
-		return domain.Resolution{}, err
-	}
-	return s.resolver.Resolve(ctx, resolver.Input{
-		RepoID: repo.ID, RepoPath: repo.Path, ModulePath: modulePath,
-		Files: files, Symbols: symbols, Imports: imports, Calls: calls,
+// resolve adds edges and call outcomes to snap.
+func (s *Service) resolve(ctx context.Context, modulePath string, snap *domain.Snapshot) (domain.Counts, error) {
+	res, err := s.resolver.Resolve(ctx, resolver.Input{
+		ModulePath: modulePath, Files: snap.Files, Symbols: snap.Symbols, Imports: snap.Imports, Calls: snap.Calls,
 	})
+	if err != nil {
+		return domain.Counts{}, err
+	}
+	counts := domain.Counts{
+		Files: len(snap.Files), Symbols: len(snap.Symbols), Edges: len(res.Edges), Diagnostics: len(snap.Diagnostics),
+		UnresolvedCalls: res.UnresolvedCalls, ExternalCalls: res.ExternalCalls,
+	}
+	for i := range res.Edges {
+		e := &res.Edges[i]
+		e.ID = int64(i + 1)
+		if e.DstExternal != nil {
+			clean(e.DstExternal)
+		}
+		if e.Confidence == domain.ConfidenceConfirmed {
+			counts.ConfirmedEdges++
+		} else {
+			counts.ProbableEdges++
+		}
+	}
+	snap.Edges = res.Edges
+	for i := range snap.Imports {
+		if id, ok := res.ImportFiles[snap.Imports[i].ID]; ok {
+			snap.Imports[i].ResolvedFileID = &id
+		}
+	}
+	for i := range snap.Calls {
+		outcome, ok := res.Calls[snap.Calls[i].ID]
+		if !ok {
+			return counts, fmt.Errorf("call at %s:%d has no outcome", snap.Calls[i].File, snap.Calls[i].Line)
+		}
+		snap.Calls[i].Resolution, snap.Calls[i].ResolutionReason = outcome.Resolution, outcome.Reason
+	}
+	return counts, nil
 }
 
+func treeHash(files []domain.FileMeta) string {
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%s\x00%s\x00", f.RelPath, f.ContentHash)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func languages(files []domain.FileMeta) []string {
+	seen := make(map[string]bool)
+	out := []string{}
+	for _, f := range files {
+		if !seen[f.Language] {
+			seen[f.Language] = true
+			out = append(out, f.Language)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
 func readModulePath(root string) (string, error) {
 	f, err := os.Open(filepath.Join(root, "go.mod"))
 	if err != nil {
@@ -353,11 +365,15 @@ func readModulePath(root string) (string, error) {
 	return "", errors.New("module directive not found")
 }
 
+// gitCommit returns the checked-out commit, or nothing outside a repository.
 func gitCommit(ctx context.Context, repoPath string) string {
 	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(cctx, "git", "-C", repoPath, "rev-parse", "HEAD")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	// Repository configuration can name programs for Git to run, so those
+	// settings are overridden. Mounted repositories may have another owner.
+	cmd := exec.CommandContext(cctx, "git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+		"-c", "safe.directory=*", "-C", repoPath, "rev-parse", "--verify", "HEAD")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0")
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

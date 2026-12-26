@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"repomind/internal/domain"
@@ -10,7 +11,7 @@ import (
 func ids(v int64) *int64 { return &v }
 
 func testSymbol(id int64, qn, file string, line int) domain.Symbol {
-	return domain.Symbol{ID: id, Kind: domain.KindFunction, Name: qn, QualifiedName: qn, File: file, StartLine: line, EndLine: line + 1}
+	return domain.Symbol{ID: id, Key: strconv.FormatInt(id, 10), Kind: domain.KindFunction, Name: qn, QualifiedName: qn, File: file, StartLine: line, EndLine: line + 1}
 }
 
 func testCall(src, dst int64, conf domain.Confidence, reason string) domain.Edge {
@@ -26,13 +27,13 @@ func testGraph() *Graph {
 		testSymbol(2, "callerB", "b.go", 10),
 		testSymbol(3, "callerA", "a.go", 20),
 		testSymbol(4, "transitive", "c.go", 5),
-		testSymbol(5, "uncertainCaller", "d.go", 5),
+		testSymbol(5, "probableCaller", "d.go", 5),
 	}
 	edges := []domain.Edge{
 		testCall(2, 1, domain.ConfidenceConfirmed, "same_package"),
 		testCall(3, 1, domain.ConfidenceConfirmed, "same_package"),
 		testCall(4, 3, domain.ConfidenceConfirmed, "same_package"),
-		testCall(5, 4, domain.ConfidenceUncertain, "unique_name_match"),
+		testCall(5, 4, domain.ConfidenceProbable, "unique_name_match"),
 	}
 	return Build(symbols, edges)
 }
@@ -52,14 +53,14 @@ func TestImpactDownstreamConfirmedAndUncertain(t *testing.T) {
 	if len(report.Transitive) != 1 || report.Transitive[0].Symbol.ID != 4 || report.Transitive[0].Distance != 2 {
 		t.Fatalf("unexpected transitive: %+v", report.Transitive)
 	}
-	if len(report.UncertainPaths) != 1 || report.UncertainPaths[0].Symbol.ID != 5 {
-		t.Fatalf("expected uncertain path to node 5, got %+v", report.UncertainPaths)
+	if len(report.ProbablePaths) != 1 || report.ProbablePaths[0].Symbol.ID != 5 {
+		t.Fatalf("expected probable path to node 5, got %+v", report.ProbablePaths)
 	}
 	path := report.Transitive[0].Path
-	if len(path) != 3 || path[0].SymbolID != 1 || path[1].SymbolID != 3 || path[2].SymbolID != 4 {
+	if len(path) != 3 || path[0].SymbolID != "1" || path[1].SymbolID != "3" || path[2].SymbolID != "4" {
 		t.Fatalf("expected shortest path target -> callerA -> transitive: %+v", path)
 	}
-	if report.Target.SymbolID != 1 {
+	if report.Target.SymbolID != "1" {
 		t.Fatalf("unexpected target: %+v", report.Target)
 	}
 }

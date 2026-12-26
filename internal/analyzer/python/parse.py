@@ -396,8 +396,7 @@ class Visitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def main():
-    payload = json.load(sys.stdin)
+def main(payload):
     rel_path = payload.get("path") or ""
     content = payload.get("content") or ""
     mod = module_name(rel_path)
@@ -418,5 +417,4 @@ def main():
     }, sys.stdout)
 
 
-if __name__ == "__main__":
-    main()
+main(payload)  # Supplied by the bootstrap in python.go.

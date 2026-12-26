@@ -6,9 +6,11 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"time"
 
+	"repomind/internal/analyzer"
 	"repomind/internal/domain"
 )
 
@@ -28,22 +30,54 @@ type response struct {
 }
 
 func New() *Analyzer {
-	return &Analyzer{pythonBin: "python3", timeout: 20 * time.Second}
+	return &Analyzer{pythonBin: interpreter(), timeout: 20 * time.Second}
 }
 
-func (a *Analyzer) Languages() []string { return []string{"python"} }
+// interpreter allows for systems, such as most Windows installs, that have no
+// command named python3.
+func interpreter() string {
+	if configured := os.Getenv("REPOMIND_PYTHON"); configured != "" {
+		return configured
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		if _, err := exec.LookPath("python"); err == nil {
+			return "python"
+		}
+	}
+	return "python3"
+}
+
+// bootstrap reads the analyzer script from stdin with the request, because the
+// length of a command line is limited, most tightly on Windows.
+const bootstrap = `import sys, json
+payload = json.load(sys.stdin)
+exec(compile(payload.pop("script"), "parse.py", "exec"), {"__name__": "parse", "payload": payload})`
+
+func (a *Analyzer) Descriptor() analyzer.Descriptor {
+	return analyzer.Descriptor{
+		Language: "python", Extensions: []string{".py"}, Version: "2",
+		Capabilities: analyzer.Capabilities{
+			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
+			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+		},
+		Limitations: []string{
+			"Types are not inferred, so calls on parameters and attributes are usually unresolved.",
+			"Source must parse with the Python version that RepoMind runs.",
+		},
+	}
+}
 
 func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.ParseResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 
-	payload, err := json.Marshal(map[string]string{"path": input.RelPath, "content": string(input.Content)})
+	payload, err := json.Marshal(map[string]string{"script": parseScript, "path": input.RelPath, "content": string(input.Content)})
 	if err != nil {
 		return nil, err
 	}
 	// -I isolates from user site configuration and target paths; -S skips site.
 	// The bundled script only imports Python's own ast/json/sys modules.
-	cmd := exec.CommandContext(ctx, a.pythonBin, "-I", "-S", "-c", parseScript)
+	cmd := exec.CommandContext(ctx, a.pythonBin, "-I", "-S", "-c", bootstrap)
 	cmd.Stdin = bytes.NewReader(payload)
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()

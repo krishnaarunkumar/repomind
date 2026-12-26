@@ -6,70 +6,144 @@ type Confidence string
 
 const (
 	ConfidenceConfirmed Confidence = "confirmed"
-	ConfidenceUncertain Confidence = "uncertain"
+	ConfidenceProbable  Confidence = "probable"
 )
 
 type RelationKind string
 
+// Relation kinds are never interchangeable. Analyzers currently produce imports
+// and calls; the language support matrix records who produces the others.
 const (
-	RelationImports RelationKind = "imports"
-	RelationCalls   RelationKind = "calls"
+	RelationImports    RelationKind = "imports"
+	RelationCalls      RelationKind = "calls"
+	RelationInherits   RelationKind = "inherits"
+	RelationImplements RelationKind = "implements"
+	RelationReferences RelationKind = "references"
+	RelationTests      RelationKind = "tests"
 )
 
 type SymbolKind string
 
 const (
-	KindFunction SymbolKind = "function"
-	KindMethod   SymbolKind = "method"
-	KindClass    SymbolKind = "class"
-	KindType     SymbolKind = "type"
+	KindFunction  SymbolKind = "function"
+	KindMethod    SymbolKind = "method"
+	KindClass     SymbolKind = "class"
+	KindInterface SymbolKind = "interface"
+	KindStruct    SymbolKind = "struct"
+	KindEnum      SymbolKind = "enum"
+	KindType      SymbolKind = "type"
+	KindModule    SymbolKind = "module"
 )
 
 func (k SymbolKind) Valid() bool {
 	switch k {
-	case KindFunction, KindMethod, KindClass, KindType:
+	case KindFunction, KindMethod, KindModule:
 		return true
-	default:
-		return false
 	}
+	return k.IsType()
 }
 
+// IsType reports whether the kind declares a type, which can own members.
+func (k SymbolKind) IsType() bool {
+	switch k {
+	case KindClass, KindInterface, KindStruct, KindEnum, KindType:
+		return true
+	}
+	return false
+}
+
+type Provider string
+
+const ProviderLocal Provider = "local"
+
+type RepoStatus string
+
+const (
+	RepoRegistered RepoStatus = "registered"
+	RepoIndexing   RepoStatus = "indexing"
+	RepoReady      RepoStatus = "ready"
+	RepoError      RepoStatus = "error"
+)
+
 type Repo struct {
-	ID            int64      `json:"id"`
-	Path          string     `json:"path"`
-	Name          string     `json:"name"`
-	IndexedCommit string     `json:"indexed_commit"`
-	IndexedAt     *time.Time `json:"indexed_at,omitempty"`
-	Status        string     `json:"status"`
-	CreatedAt     time.Time  `json:"created_at"`
-	Files         int        `json:"files"`
-	Symbols       int        `json:"symbols"`
-	Edges         int        `json:"edges"`
-	Languages     []string   `json:"languages,omitempty"`
+	ID        int64      `json:"id"`
+	Provider  Provider   `json:"provider"`
+	Path      string     `json:"path"`
+	Name      string     `json:"name"`
+	Status    RepoStatus `json:"status"`
+	CreatedAt time.Time  `json:"created_at"`
+	// Revision is the snapshot that queries use by default. It is nil until the
+	// first index run succeeds.
+	Revision *Revision `json:"revision"`
+}
+
+// Revision is one complete, immutable index snapshot of a repository.
+type Revision struct {
+	ID        int64     `json:"id"`
+	RepoID    int64     `json:"repo_id"`
+	Commit    string    `json:"commit"`
+	TreeHash  string    `json:"tree_hash"`
+	IndexedAt time.Time `json:"indexed_at"`
+	Counts    Counts    `json:"counts"`
+	Languages []string  `json:"languages"`
+}
+
+type Counts struct {
+	Files           int `json:"files"`
+	Symbols         int `json:"symbols"`
+	Edges           int `json:"edges"`
+	ConfirmedEdges  int `json:"confirmed_edges"`
+	ProbableEdges   int `json:"probable_edges"`
+	UnresolvedCalls int `json:"unresolved_calls"`
+	ExternalCalls   int `json:"external_calls"`
+	Diagnostics     int `json:"diagnostics"`
+}
+
+// Snapshot holds the records of one revision. IDs are only meaningful inside
+// the snapshot; Symbol.Key is the identity that survives re-indexing.
+type Snapshot struct {
+	Files       []FileMeta
+	Symbols     []Symbol
+	Imports     []ImportRecord
+	Calls       []CallSite
+	Edges       []Edge
+	Diagnostics []Diagnostic
 }
 
 type FileMeta struct {
-	ID          int64     `json:"id"`
-	RepoID      int64     `json:"repo_id"`
-	RelPath     string    `json:"rel_path"`
-	Language    string    `json:"language"`
-	ContentHash string    `json:"content_hash"`
-	SizeBytes   int64     `json:"size_bytes"`
-	ParseStatus string    `json:"parse_status"`
-	LineCount   int       `json:"line_count"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          int64  `json:"-"`
+	RelPath     string `json:"path"`
+	Language    string `json:"language"`
+	ContentHash string `json:"content_hash"`
+	SizeBytes   int64  `json:"size_bytes"`
+	ParseStatus string `json:"parse_status"`
+	LineCount   int    `json:"line_count"`
+}
+
+const (
+	ParseStatusParsed = "parsed"
+	ParseStatusError  = "error"
+)
+
+// Diagnostic records something the index does not cover, and why.
+type Diagnostic struct {
+	File     string `json:"file"`
+	Severity string `json:"severity"`
+	Code     string `json:"code"`
+	Message  string `json:"message"`
 }
 
 type Symbol struct {
-	ID                  int64      `json:"id"`
-	RepoID              int64      `json:"repo_id,omitempty"`
-	FileID              int64      `json:"file_id,omitempty"`
+	ID                  int64      `json:"-"`
+	Key                 string     `json:"id"`
+	FileID              int64      `json:"-"`
 	Kind                SymbolKind `json:"kind"`
 	Name                string     `json:"name"`
 	QualifiedName       string     `json:"qualified_name"`
 	Ordinal             int        `json:"ordinal"`
 	ParentQualifiedName string     `json:"parent_qualified_name,omitempty"`
-	ParentSymbolID      *int64     `json:"parent_symbol_id,omitempty"`
+	ParentSymbolID      *int64     `json:"-"`
+	ContentHash         string     `json:"content_hash,omitempty"`
 	StartLine           int        `json:"start_line"`
 	EndLine             int        `json:"end_line"`
 	Signature           string     `json:"signature"`
@@ -84,23 +158,22 @@ type Symbol struct {
 }
 
 type ImportRecord struct {
-	ID             int64  `json:"id,omitempty"`
-	RepoID         int64  `json:"repo_id,omitempty"`
-	FileID         int64  `json:"file_id,omitempty"`
+	ID             int64  `json:"-"`
+	FileID         int64  `json:"-"`
 	RawPath        string `json:"raw_path"`
 	ImportedName   string `json:"imported_name,omitempty"`
 	Alias          string `json:"alias,omitempty"`
-	ResolvedFileID *int64 `json:"resolved_file_id,omitempty"`
+	ResolvedFileID *int64 `json:"-"`
+	ResolvedFile   string `json:"resolved_file,omitempty"`
 	Line           int    `json:"line"`
 }
 
 type CallSite struct {
-	ID                int64  `json:"id,omitempty"`
-	RepoID            int64  `json:"repo_id,omitempty"`
-	FileID            int64  `json:"file_id,omitempty"`
+	ID                int64  `json:"-"`
+	FileID            int64  `json:"-"`
 	File              string `json:"file,omitempty"`
 	Language          string `json:"language,omitempty"`
-	EnclosingSymbolID *int64 `json:"enclosing_symbol_id,omitempty"`
+	EnclosingSymbolID *int64 `json:"-"`
 	EnclosingQN       string `json:"enclosing_qn,omitempty"`
 	Callee            string `json:"callee"`
 	Local             bool   `json:"local"`
@@ -155,34 +228,28 @@ type ParseResult struct {
 }
 
 type FileInput struct {
-	RepoID     int64
-	RelPath    string
-	Language   string
-	Content    []byte
-	ModulePath string
+	RelPath    string `json:"path"`
+	Language   string `json:"language"`
+	Content    []byte `json:"content"`
+	ModulePath string `json:"module_path,omitempty"`
 }
 
+// Edge is a relationship. Reason names the rule that established it.
 type Edge struct {
-	ID           int64        `json:"id"`
-	RepoID       int64        `json:"repo_id,omitempty"`
-	SrcSymbolID  *int64       `json:"src_symbol_id,omitempty"`
-	SrcFileID    int64        `json:"src_file_id,omitempty"`
-	DstSymbolID  *int64       `json:"dst_symbol_id,omitempty"`
-	DstExternal  *string      `json:"dst_external,omitempty"`
-	Kind         RelationKind `json:"kind"`
-	Confidence   Confidence   `json:"confidence"`
-	Reason       string       `json:"reason"`
-	FileID       int64        `json:"file_id,omitempty"`
-	Line         int          `json:"line"`
-	Col          int          `json:"col"`
-	SrcQN        string       `json:"src_qn,omitempty"`
-	DstQN        string       `json:"dst_qn,omitempty"`
-	SrcFile      string       `json:"src_file,omitempty"`
-	DstFile      string       `json:"dst_file,omitempty"`
-	SrcLine      int          `json:"src_line,omitempty"`
-	DstLine      int          `json:"dst_line,omitempty"`
-	SrcStartLine int          `json:"src_start_line,omitempty"`
-	DstStartLine int          `json:"dst_start_line,omitempty"`
+	ID          int64
+	SrcSymbolID *int64
+	DstSymbolID *int64
+	DstExternal *string
+	Kind        RelationKind
+	Confidence  Confidence
+	Reason      string
+	FileID      int64
+	Line        int
+	Col         int
+	SrcQN       string
+	DstQN       string
+	SrcFile     string
+	DstFile     string
 }
 
 type Resolution struct {
@@ -201,12 +268,22 @@ const (
 	IndexIncremental IndexMode = "incremental"
 )
 
+type JobStatus string
+
+const (
+	JobQueued    JobStatus = "queued"
+	JobRunning   JobStatus = "running"
+	JobSucceeded JobStatus = "succeeded"
+	JobFailed    JobStatus = "failed"
+)
+
 type IndexJob struct {
 	ID           int64      `json:"id"`
 	RepoID       int64      `json:"repo_id"`
 	Mode         IndexMode  `json:"mode"`
-	Status       string     `json:"status"`
+	Status       JobStatus  `json:"status"`
 	Phase        string     `json:"phase"`
+	Attempt      int        `json:"attempt"`
 	FilesTotal   int        `json:"files_total"`
 	FilesDone    int        `json:"files_done"`
 	ChangedFiles int        `json:"changed_files"`
@@ -216,23 +293,20 @@ type IndexJob struct {
 	CreatedAt    time.Time  `json:"created_at"`
 }
 
+// IndexSummary describes one run. FilesChanged counts analysed files and
+// FilesSkipped counts files whose earlier analysis was reused.
 type IndexSummary struct {
-	RepoID          int64     `json:"repo_id"`
-	JobID           int64     `json:"job_id"`
-	Mode            IndexMode `json:"mode"`
-	Commit          string    `json:"commit"`
-	FilesTotal      int       `json:"files_total"`
-	FilesChanged    int       `json:"files_changed"`
-	FilesSkipped    int       `json:"files_skipped"`
-	FilesRemoved    int       `json:"files_removed"`
-	FilesFailed     int       `json:"files_failed"`
-	Symbols         int       `json:"symbols"`
-	Edges           int       `json:"edges"`
-	ConfirmedEdges  int       `json:"confirmed_edges"`
-	UncertainEdges  int       `json:"uncertain_edges"`
-	UnresolvedCalls int       `json:"unresolved_calls"`
-	ExternalCalls   int       `json:"external_calls"`
-	DurationMS      int64     `json:"duration_ms"`
+	RepoID       int64     `json:"repo_id"`
+	RevisionID   int64     `json:"revision_id"`
+	Mode         IndexMode `json:"mode"`
+	Commit       string    `json:"commit"`
+	FilesTotal   int       `json:"files_total"`
+	FilesChanged int       `json:"files_changed"`
+	FilesSkipped int       `json:"files_skipped"`
+	FilesRemoved int       `json:"files_removed"`
+	FilesFailed  int       `json:"files_failed"`
+	Counts
+	DurationMS int64 `json:"duration_ms"`
 }
 
 type RelatedSymbol struct {
@@ -253,7 +327,7 @@ type SymbolDetail struct {
 }
 
 type ImpactPathNode struct {
-	SymbolID      int64  `json:"symbol_id"`
+	SymbolID      string `json:"symbol_id"`
 	QualifiedName string `json:"qualified_name"`
 	File          string `json:"file"`
 	Line          int    `json:"line"`
@@ -293,15 +367,15 @@ type ImpactCallSite struct {
 }
 
 type ImpactReport struct {
-	Target         ImpactPathNode `json:"target"`
-	Direction      string         `json:"direction"`
-	MaxDepth       int            `json:"max_depth"`
-	Direct         []ImpactItem   `json:"direct"`
-	Transitive     []ImpactItem   `json:"transitive"`
-	UncertainPaths []ImpactItem   `json:"uncertain_paths"`
-	Truncated      bool           `json:"truncated"`
-	ScannedNodes   int            `json:"scanned_nodes"`
-	Outcome        ImpactOutcome  `json:"outcome"`
+	Target        ImpactPathNode `json:"target"`
+	Direction     string         `json:"direction"`
+	MaxDepth      int            `json:"max_depth"`
+	Direct        []ImpactItem   `json:"direct"`
+	Transitive    []ImpactItem   `json:"transitive"`
+	ProbablePaths []ImpactItem   `json:"probable_paths"`
+	Truncated     bool           `json:"truncated"`
+	ScannedNodes  int            `json:"scanned_nodes"`
+	Outcome       ImpactOutcome  `json:"outcome"`
 	// FileScopeCallers run when a file is loaded and have no enclosing symbol.
 	FileScopeCallers []ImpactCallSite `json:"file_scope_callers"`
 	// UnresolvedCalls share a name with the target or a confirmed result
@@ -352,8 +426,4 @@ type SymbolPage struct {
 	Symbols    []Symbol `json:"symbols"`
 	NextCursor string   `json:"next_cursor,omitempty"`
 	Total      int      `json:"total"`
-}
-
-type JobAccepted struct {
-	JobID int64 `json:"job_id"`
 }

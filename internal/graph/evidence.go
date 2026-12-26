@@ -56,7 +56,7 @@ func (g *Graph) addCallSites(report *domain.ImpactReport, nodes []int64) {
 	switch {
 	case len(report.Direct) > 0 || confirmedFileScope:
 		report.Outcome = domain.ImpactFound
-	case len(report.UncertainPaths) > 0 || len(report.FileScopeCallers) > 0 || report.UnresolvedTotal > 0:
+	case len(report.ProbablePaths) > 0 || len(report.FileScopeCallers) > 0 || report.UnresolvedTotal > 0:
 		report.Outcome = domain.ImpactPossible
 	default:
 		report.Outcome = domain.ImpactNoneFound
@@ -159,7 +159,7 @@ func (g *Graph) limitations(report domain.ImpactReport, downstream bool) []strin
 		out = append(out, "The traversal reached its size limit, so results are incomplete.")
 	}
 	if g.unparsedFiles > 0 {
-		out = append(out, fmt.Sprintf("%d file(s) could not be parsed and are not covered.", g.unparsedFiles))
+		out = append(out, fmt.Sprintf("%d file(s) could not be read or parsed and are not covered.", g.unparsedFiles))
 	}
 	return append(out, "Only direct calls are tracked. Functions passed as values (callbacks, route handlers), reflection and calls from other languages are not.")
 }

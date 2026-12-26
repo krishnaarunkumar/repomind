@@ -101,7 +101,7 @@ func (r *goResolver) unqualified(file domain.FileMeta, name string, binding doma
 // function confirms a callable symbol. A type in call position is a
 // conversion, which is not a call.
 func (r *goResolver) function(sym domain.Symbol, reason string) verdict {
-	if sym.Kind == domain.KindType {
+	if sym.Kind.IsType() {
 		return builtin("type_conversion")
 	}
 	return confirmed(sym, reason)

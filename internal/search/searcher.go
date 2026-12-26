@@ -10,21 +10,19 @@ import (
 )
 
 type Store interface {
-	SearchFTS(ctx context.Context, repoID int64, match string, limit int) ([]domain.SearchResult, error)
-	SearchLike(ctx context.Context, repoID int64, query string, limit int) ([]domain.SearchResult, error)
+	SearchText(ctx context.Context, revisionID int64, tsquery string, limit int) ([]domain.SearchResult, error)
+	SearchSubstring(ctx context.Context, revisionID int64, query string, limit int) ([]domain.SearchResult, error)
 }
 
-type Searcher interface {
-	Search(ctx context.Context, repoID int64, query string, limit int) ([]domain.SearchResult, error)
-}
-
-type FTSSearcher struct {
+// Searcher ranks symbols by name, qualified name, signature and documentation.
+// It is lexical; nothing here understands meaning.
+type Searcher struct {
 	store Store
 }
 
-func New(store Store) *FTSSearcher { return &FTSSearcher{store: store} }
+func New(store Store) *Searcher { return &Searcher{store: store} }
 
-func (s *FTSSearcher) Search(ctx context.Context, repoID int64, query string, limit int) ([]domain.SearchResult, error) {
+func (s *Searcher) Search(ctx context.Context, revisionID int64, query string, limit int) ([]domain.SearchResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []domain.SearchResult{}, nil
@@ -32,39 +30,32 @@ func (s *FTSSearcher) Search(ctx context.Context, repoID int64, query string, li
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	tokens := ftsTokens(query)
 	merged := make(map[int64]domain.SearchResult)
-
-	if len(tokens) > 0 {
-		matches := []string{ftsMatch(tokens, true)}
-		if len(tokens) > 1 {
-			matches = append(matches, ftsMatch(tokens, false))
-		}
-		for _, match := range matches {
-			results, err := s.store.SearchFTS(ctx, repoID, match, limit*2)
+	if words := queryWords(query); len(words) > 0 {
+		// Require every word first, then fall back to any of them.
+		for _, operator := range []string{" & ", " | "} {
+			results, err := s.store.SearchText(ctx, revisionID, strings.Join(words, operator), limit*2)
 			if err != nil {
-				// Malformed FTS syntax must not break search; LIKE remains available.
-				continue
+				return nil, err
 			}
 			for _, r := range results {
 				mergeResult(merged, r)
 			}
-			if len(merged) >= limit {
+			if len(merged) >= limit || len(words) == 1 {
 				break
 			}
 		}
 	}
-	likeResults, err := s.store.SearchLike(ctx, repoID, query, limit*2)
+	substring, err := s.store.SearchSubstring(ctx, revisionID, query, limit*2)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range likeResults {
+	for _, r := range substring {
 		mergeResult(merged, r)
 	}
 
 	out := make([]domain.SearchResult, 0, len(merged))
 	lowerQuery := strings.ToLower(query)
-	queryTokens := strings.Fields(lowerQuery)
 	for _, r := range merged {
 		nameLower := strings.ToLower(r.Symbol.Name)
 		qnLower := strings.ToLower(r.Symbol.QualifiedName)
@@ -81,21 +72,16 @@ func (s *FTSSearcher) Search(ctx context.Context, repoID int64, query string, li
 		case strings.Contains(qnLower, lowerQuery):
 			r.Score += 60
 			r.MatchReason = "qualified_name"
-		case r.MatchReason == "full_text" && containsAll(nameLower+" "+qnLower, queryTokens):
-			r.MatchReason = "full_text"
 		}
 		snippet := r.Symbol.Doc
 		if snippet == "" {
 			snippet = r.Symbol.Signature
 		}
 		snippet = strings.Join(strings.Fields(snippet), " ")
-		if len(snippet) > 180 {
-			snippet = snippet[:180] + "…"
+		if runes := []rune(snippet); len(runes) > 180 {
+			snippet = string(runes[:180]) + "…"
 		}
 		r.Snippet = snippet
-		if r.Score <= 0 {
-			r.Score = 1
-		}
 		out = append(out, r)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -120,53 +106,18 @@ func mergeResult(merged map[int64]domain.SearchResult, r domain.SearchResult) {
 	merged[r.Symbol.ID] = r
 }
 
-func ftsTokens(query string) []string {
+// queryWords splits a query the way the index splits text, and lets each word
+// match as a prefix. Words are alphanumeric, so they need no quoting.
+func queryWords(query string) []string {
 	seen := make(map[string]bool)
-	var tokens []string
-	var b strings.Builder
-	flush := func() {
-		if b.Len() == 0 {
-			return
-		}
-		tok := strings.ToLower(b.String())
-		b.Reset()
-		if !seen[tok] {
-			seen[tok] = true
-			tokens = append(tokens, tok)
+	var words []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if !seen[w] && len(words) < 12 {
+			seen[w] = true
+			words = append(words, w+":*")
 		}
 	}
-	for _, r := range query {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
-			b.WriteRune(r)
-		} else {
-			flush()
-		}
-	}
-	flush()
-	if len(tokens) > 12 {
-		tokens = tokens[:12]
-	}
-	return tokens
-}
-
-// ftsMatch quotes each token and adds prefix matching, so partial identifiers
-// still match. All characters inside quotes are tokenizer-safe.
-func ftsMatch(tokens []string, and bool) string {
-	parts := make([]string, 0, len(tokens))
-	for _, tok := range tokens {
-		parts = append(parts, `"`+strings.ReplaceAll(tok, `"`, `""`)+`"*`)
-	}
-	if and {
-		return strings.Join(parts, " AND ")
-	}
-	return strings.Join(parts, " OR ")
-}
-
-func containsAll(haystack string, tokens []string) bool {
-	for _, tok := range tokens {
-		if !strings.Contains(haystack, tok) {
-			return false
-		}
-	}
-	return len(tokens) > 0
+	return words
 }

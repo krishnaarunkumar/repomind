@@ -41,7 +41,7 @@ func Run(s *Store) string {
 		byQN[sym.QualifiedName] = sym
 	}
 	st, ok := byQN["example.com/demo/store.Store"]
-	if !ok || st.Kind != domain.KindType {
+	if !ok || st.Kind != domain.KindStruct {
 		t.Fatalf("missing type symbol: %+v", res.Symbols)
 	}
 	save, ok := byQN["example.com/demo/store.Store.Save"]

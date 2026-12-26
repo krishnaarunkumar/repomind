@@ -121,7 +121,7 @@ class Left(Base):
 class Right(Base):
     def save(self): pass
 class Both(Left, Right): pass
-`}, map[string]string{"app.py:5 app.Base.save": "uncertain"}},
+`}, map[string]string{"app.py:5 app.Base.save": "probable"}},
 
 		{"overridden method is dynamic dispatch", map[string]string{"app.py": `class Base:
     def run(self):
@@ -129,13 +129,13 @@ class Both(Left, Right): pass
     def step(self): pass
 class Child(Base):
     def step(self): pass
-`}, map[string]string{"app.py:3 app.Base.step": "uncertain", "app.py:3 app.Child.step": "uncertain"}},
+`}, map[string]string{"app.py:3 app.Base.step": "probable", "app.py:3 app.Child.step": "probable"}},
 
 		{"instance attribute replaces a method", map[string]string{"app.py": `class A:
     def __init__(self, fn): self.step = fn
     def step(self): pass
     def run(self): self.step()
-`}, map[string]string{"app.py:4 app.A.step": "uncertain"}},
+`}, map[string]string{"app.py:4 app.A.step": "probable"}},
 
 		{"rebound self", map[string]string{"app.py": `class A:
     def step(self): pass
@@ -193,17 +193,17 @@ def g(): f()
 		{"module in an unrelated directory is only a guess", map[string]string{
 			"tools/deep/utils.py": "def go(): pass\n",
 			"app/main.py":         "from utils import go\ndef a(): go()\n",
-		}, map[string]string{"app/main.py:2 tools.deep.utils.go": "uncertain"}},
+		}, map[string]string{"app/main.py:2 tools.deep.utils.go": "probable"}},
 
 		{"replaced class is not a known constructor or base", map[string]string{
 			"fut.py": "class Future:\n    def __init__(self): pass\n    def cancel(self): pass\ntry:\n    import _fast\nexcept ImportError:\n    pass\nelse:\n    Future = _fast.Future\n",
 			"app.py": "import fut\ndef make(): return fut.Future()\nclass Mine(fut.Future):\n    def cancel(self): return super().cancel()\n    def stop(self): Mine().__init__()\n",
 		}, map[string]string{
-			"app.py:2 fut.Future":          "uncertain",
-			"app.py:2 fut.Future.__init__": "uncertain",
-			"app.py:4 fut.Future.cancel":   "uncertain",
+			"app.py:2 fut.Future":          "probable",
+			"app.py:2 fut.Future.__init__": "probable",
+			"app.py:4 fut.Future.cancel":   "probable",
 			"app.py:5 app.Mine":            "confirmed",
-			"app.py:5 fut.Future.__init__": "uncertain",
+			"app.py:5 fut.Future.__init__": "probable",
 		}},
 
 		{"module level and decorator calls", map[string]string{"app.py": `def deco(name):

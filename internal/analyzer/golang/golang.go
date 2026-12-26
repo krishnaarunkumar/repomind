@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/printer"
 	"go/token"
@@ -14,16 +13,30 @@ import (
 	"strconv"
 	"strings"
 
+	"repomind/internal/analyzer"
+	"repomind/internal/analyzer/golang/stdlib"
 	"repomind/internal/domain"
 )
 
 const maxText = 500
 
-type Analyzer struct{}
+type Analyzer struct{ std *stdlib.Importer }
 
-func New() *Analyzer { return &Analyzer{} }
+func New() *Analyzer { return &Analyzer{std: stdlib.NewImporter()} }
 
-func (a *Analyzer) Languages() []string { return []string{"go"} }
+func (a *Analyzer) Descriptor() analyzer.Descriptor {
+	return analyzer.Descriptor{
+		Language: "go", Extensions: []string{".go"}, Version: "2",
+		Capabilities: analyzer.Capabilities{
+			Symbols: analyzer.LevelSemantic, Imports: analyzer.LevelSemantic, Calls: analyzer.LevelPartial,
+			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+		},
+		Limitations: []string{
+			"Files are type-checked one at a time, so receivers whose type comes from another file or a third-party package are often unknown.",
+			"Interface calls are not linked to implementations.",
+		},
+	}
+}
 
 func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.ParseResult, error) {
 	if err := ctx.Err(); err != nil {
@@ -94,7 +107,7 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 					doc = d.Doc.Text()
 				}
 				result.Symbols = append(result.Symbols, domain.Symbol{
-					Kind: domain.KindType, Name: ts.Name.Name, QualifiedName: qn,
+					Kind: typeKind(ts), Name: ts.Name.Name, QualifiedName: qn,
 					StartLine: fset.Position(ts.Pos()).Line, EndLine: fset.Position(ts.End()).Line,
 					Signature: clip("type " + ts.Name.Name + " " + nodeString(fset, ts.Type)), Doc: clip(doc),
 				})
@@ -109,7 +122,7 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 		Selections: make(map[*ast.SelectorExpr]*types.Selection),
 	}
 	typeConf := types.Config{
-		Importer:                 importer.Default(),
+		Importer:                 a.std,
 		Error:                    func(error) {},
 		DisableUnusedImportCheck: true,
 	}
@@ -154,6 +167,16 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 		return nil, err
 	}
 	return result, nil
+}
+
+func typeKind(ts *ast.TypeSpec) domain.SymbolKind {
+	switch ts.Type.(type) {
+	case *ast.StructType:
+		return domain.KindStruct
+	case *ast.InterfaceType:
+		return domain.KindInterface
+	}
+	return domain.KindType
 }
 
 func packagePath(modulePath, relPath, pkgName string) string {

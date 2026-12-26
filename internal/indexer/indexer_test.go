@@ -8,14 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"repomind/internal/analyzer"
-	"repomind/internal/analyzer/golang"
-	"repomind/internal/analyzer/python"
 	"repomind/internal/domain"
 	"repomind/internal/graph"
 	"repomind/internal/indexer"
 	"repomind/internal/search"
-	"repomind/internal/store/sqlite"
+	"repomind/internal/store/postgres"
+	"repomind/internal/testkit"
 )
 
 func writeFile(t *testing.T, root, rel, content string) {
@@ -87,16 +85,27 @@ def run(g):
 	return dir
 }
 
-func newHarness(t *testing.T) (*sqlite.Store, *indexer.Service) {
+func newHarness(t *testing.T) (*postgres.Store, *indexer.Service) {
 	t.Helper()
-	store, err := sqlite.Open(context.Background(), ":memory:")
+	store := testkit.Store(t)
+	return store, testkit.Indexer(store)
+}
+
+// index runs the indexer and returns the repository with its new revision.
+func index(t *testing.T, store *postgres.Store, svc *indexer.Service, repo *domain.Repo, mode domain.IndexMode) domain.IndexSummary {
+	t.Helper()
+	ctx := context.Background()
+	summary, err := svc.Index(ctx, *repo, mode, nil)
 	if err != nil {
-		t.Fatalf("open store: %v", err)
+		t.Fatalf("index: %v", err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
-	reg := analyzer.NewRegistry(golang.New(), python.New())
-	svc := indexer.New(indexer.Options{Store: store, Registry: reg, Workers: 2})
-	return store, svc
+	if *repo, err = store.GetRepo(ctx, postgres.DefaultWorkspace, repo.ID); err != nil {
+		t.Fatalf("reload repository: %v", err)
+	}
+	if repo.Revision == nil || repo.Revision.ID != summary.RevisionID {
+		t.Fatalf("the new revision is not current: %+v", repo)
+	}
+	return summary
 }
 
 func findSymbol(symbols []domain.Symbol, qn string) (domain.Symbol, bool) {
@@ -112,15 +121,12 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 	ctx := context.Background()
 	dir := setupRepo(t)
 	store, svc := newHarness(t)
-	repo, err := store.CreateRepo(ctx, dir, "sample")
+	repo, err := store.CreateRepo(ctx, postgres.DefaultWorkspace, domain.ProviderLocal, dir, "sample")
 	if err != nil {
 		t.Fatalf("CreateRepo: %v", err)
 	}
 
-	summary, err := svc.Index(ctx, repo, domain.IndexFull, nil)
-	if err != nil {
-		t.Fatalf("full index: %v", err)
-	}
+	summary := index(t, store, svc, &repo, domain.IndexFull)
 	if summary.FilesFailed != 0 || summary.FilesTotal != 5 || summary.FilesChanged != 5 {
 		t.Fatalf("unexpected full index summary: %+v", summary)
 	}
@@ -131,7 +137,7 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 		t.Fatalf("expected git commit in summary")
 	}
 
-	symbols, err := store.SymbolsByRepo(ctx, repo.ID)
+	symbols, err := store.Symbols(ctx, repo.Revision.ID)
 	if err != nil {
 		t.Fatalf("SymbolsByRepo: %v", err)
 	}
@@ -152,7 +158,7 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 		t.Fatalf("Greeter.greet should be linked to Greeter: %+v", greet)
 	}
 
-	edges, err := store.EdgesByRepo(ctx, repo.ID)
+	edges, err := store.Edges(ctx, repo.Revision.ID)
 	if err != nil {
 		t.Fatalf("EdgesByRepo: %v", err)
 	}
@@ -202,7 +208,7 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 	}
 
 	searcher := search.New(store)
-	results, err := searcher.Search(ctx, repo.ID, "normalize", 10)
+	results, err := searcher.Search(ctx, repo.Revision.ID, "normalize", 10)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -214,10 +220,7 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 	}
 
 	// No-op incremental run skips parsing and resolution.
-	noop, err := svc.Index(ctx, repo, domain.IndexIncremental, nil)
-	if err != nil {
-		t.Fatalf("noop index: %v", err)
-	}
+	noop := index(t, store, svc, &repo, domain.IndexIncremental)
 	if noop.FilesChanged != 0 || noop.FilesSkipped != 5 || noop.FilesFailed != 0 {
 		t.Fatalf("unexpected noop summary: %+v", noop)
 	}
@@ -242,19 +245,20 @@ func Start() string {
 	return e.Run()
 }
 `)
-	edited, err := svc.Index(ctx, repo, domain.IndexIncremental, nil)
-	if err != nil {
-		t.Fatalf("incremental index: %v", err)
-	}
+	edited := index(t, store, svc, &repo, domain.IndexIncremental)
 	if edited.FilesChanged != 1 || edited.FilesSkipped != 4 || edited.FilesFailed != 0 {
 		t.Fatalf("unexpected incremental summary: %+v", edited)
 	}
-	symbols, _ = store.SymbolsByRepo(ctx, repo.ID)
+	symbols, _ = store.Symbols(ctx, repo.Revision.ID)
 	if _, ok := findSymbol(symbols, "example.com/sample/pkg/lib.Added"); !ok {
 		t.Fatalf("new function Added missing after incremental index")
 	}
 	stop, _ = findSymbol(symbols, "example.com/sample/pkg/lib.Engine.Stop")
-	if stop.ParentSymbolID == nil || *stop.ParentSymbolID != engine.ID {
+	moved, _ := findSymbol(symbols, "example.com/sample/pkg/lib.Engine")
+	if moved.Key != engine.Key {
+		t.Fatalf("the public ID of an unchanged symbol changed: %s, %s", engine.Key, moved.Key)
+	}
+	if stop.ParentSymbolID == nil || *stop.ParentSymbolID != moved.ID {
 		t.Fatalf("Stop parent link lost after incremental update")
 	}
 
@@ -262,18 +266,15 @@ func Start() string {
 	if err := os.Remove(filepath.Join(dir, "py", "helpers.py")); err != nil {
 		t.Fatalf("remove helpers.py: %v", err)
 	}
-	removed, err := svc.Index(ctx, repo, domain.IndexIncremental, nil)
-	if err != nil {
-		t.Fatalf("index after delete: %v", err)
-	}
+	removed := index(t, store, svc, &repo, domain.IndexIncremental)
 	if removed.FilesRemoved != 1 || removed.FilesChanged != 0 || removed.FilesFailed != 0 {
 		t.Fatalf("unexpected delete summary: %+v", removed)
 	}
-	symbols, _ = store.SymbolsByRepo(ctx, repo.ID)
+	symbols, _ = store.Symbols(ctx, repo.Revision.ID)
 	if _, ok := findSymbol(symbols, "py.helpers.normalize"); ok {
 		t.Fatalf("deleted file's symbol still present")
 	}
-	results, err = searcher.Search(ctx, repo.ID, "normalize", 10)
+	results, err = searcher.Search(ctx, repo.Revision.ID, "normalize", 10)
 	if err != nil {
 		t.Fatalf("Search after delete: %v", err)
 	}
@@ -285,10 +286,7 @@ func Start() string {
 
 	// A broken file is recorded as a parse failure without aborting the run.
 	writeFile(t, dir, "pkg/lib/broken.go", "package lib\nfunc (")
-	broken, err := svc.Index(ctx, repo, domain.IndexIncremental, nil)
-	if err != nil {
-		t.Fatalf("index with broken file: %v", err)
-	}
+	broken := index(t, store, svc, &repo, domain.IndexIncremental)
 	if broken.FilesFailed != 1 || broken.FilesChanged != 1 {
 		t.Fatalf("expected one failed file, got %+v", broken)
 	}

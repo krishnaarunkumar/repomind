@@ -14,10 +14,6 @@ var (
 	ErrInvalidDirection = errors.New("direction must be downstream or upstream")
 )
 
-type GraphStore interface {
-	Impact(ctx context.Context, targetID int64, direction string, maxDepth, maxNodes int) (domain.ImpactReport, error)
-}
-
 type Graph struct {
 	symbols map[int64]domain.Symbol
 	out     map[int64][]domain.Edge
@@ -94,20 +90,20 @@ type edgeStep struct {
 }
 
 type bfsResult struct {
-	order         []int64
-	distance      map[int64]int
-	parent        map[int64]int64
-	parentEdge    map[int64]domain.Edge
-	uncertainEdge map[int64]string
-	truncated     bool
+	order        []int64
+	distance     map[int64]int
+	parent       map[int64]int64
+	parentEdge   map[int64]domain.Edge
+	probableEdge map[int64]string
+	truncated    bool
 }
 
 func (g *Graph) bfs(ctx context.Context, target int64, next map[int64][]edgeStep, confirmedOnly bool, maxDepth, maxNodes int) bfsResult {
 	res := bfsResult{
-		distance:      map[int64]int{target: 0},
-		parent:        map[int64]int64{},
-		parentEdge:    map[int64]domain.Edge{},
-		uncertainEdge: map[int64]string{},
+		distance:     map[int64]int{target: 0},
+		parent:       map[int64]int64{},
+		parentEdge:   map[int64]domain.Edge{},
+		probableEdge: map[int64]string{},
 	}
 	visited := map[int64]bool{target: true}
 	queue := []int64{target}
@@ -131,10 +127,10 @@ func (g *Graph) bfs(ctx context.Context, target int64, next map[int64][]edgeStep
 			res.distance[step.node] = res.distance[cur] + 1
 			res.parent[step.node] = cur
 			res.parentEdge[step.node] = step.edge
-			if reason, ok := res.uncertainEdge[cur]; ok && reason != "" {
-				res.uncertainEdge[step.node] = reason
-			} else if step.edge.Confidence == domain.ConfidenceUncertain {
-				res.uncertainEdge[step.node] = step.edge.Reason
+			if reason, ok := res.probableEdge[cur]; ok && reason != "" {
+				res.probableEdge[step.node] = reason
+			} else if step.edge.Confidence == domain.ConfidenceProbable {
+				res.probableEdge[step.node] = step.edge.Reason
 			}
 			res.order = append(res.order, step.node)
 			if len(res.order) >= maxNodes {
@@ -172,13 +168,13 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 	all := g.bfs(ctx, targetID, next, false, maxDepth, maxNodes)
 
 	report := domain.ImpactReport{
-		Target:         pathNode(target),
-		Direction:      direction,
-		MaxDepth:       maxDepth,
-		Direct:         make([]domain.ImpactItem, 0),
-		Transitive:     make([]domain.ImpactItem, 0),
-		UncertainPaths: make([]domain.ImpactItem, 0),
-		Truncated:      confirmed.truncated || all.truncated,
+		Target:        pathNode(target),
+		Direction:     direction,
+		MaxDepth:      maxDepth,
+		Direct:        make([]domain.ImpactItem, 0),
+		Transitive:    make([]domain.ImpactItem, 0),
+		ProbablePaths: make([]domain.ImpactItem, 0),
+		Truncated:     confirmed.truncated || all.truncated,
 	}
 	for _, id := range confirmed.order {
 		item := g.impactItem(id, targetID, confirmed, domain.ConfidenceConfirmed, "")
@@ -192,14 +188,14 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 		if _, ok := confirmed.distance[id]; ok {
 			continue
 		}
-		reason := all.uncertainEdge[id]
+		reason := all.probableEdge[id]
 		if reason == "" {
-			reason = "path_contains_uncertain_edge"
+			reason = "path_contains_probable_edge"
 		}
-		report.UncertainPaths = append(report.UncertainPaths, g.impactItem(id, targetID, all, domain.ConfidenceUncertain, reason))
+		report.ProbablePaths = append(report.ProbablePaths, g.impactItem(id, targetID, all, domain.ConfidenceProbable, reason))
 	}
 	g.addCallSites(&report, append([]int64{targetID}, confirmed.order...))
-	report.ScannedNodes = len(report.Direct) + len(report.Transitive) + len(report.UncertainPaths)
+	report.ScannedNodes = len(report.Direct) + len(report.Transitive) + len(report.ProbablePaths)
 	return report, nil
 }
 
@@ -241,7 +237,7 @@ func (g *Graph) buildPath(id, targetID int64, parent map[int64]int64) []domain.I
 }
 
 func pathNode(s domain.Symbol) domain.ImpactPathNode {
-	return domain.ImpactPathNode{SymbolID: s.ID, QualifiedName: s.QualifiedName, File: s.File, Line: s.StartLine}
+	return domain.ImpactPathNode{SymbolID: s.Key, QualifiedName: s.QualifiedName, File: s.File, Line: s.StartLine}
 }
 
 func (g *Graph) Subgraph(ctx context.Context, rootID int64, depth int, confidence string, limit int) (domain.GraphData, error) {
@@ -257,8 +253,8 @@ func (g *Graph) Subgraph(ctx context.Context, rootID int64, depth int, confidenc
 	if confidence == "" {
 		confidence = "all"
 	}
-	if confidence != "all" && confidence != "confirmed" && confidence != "uncertain" {
-		return domain.GraphData{}, errors.New("confidence must be all, confirmed or uncertain")
+	if confidence != "all" && confidence != "confirmed" && confidence != "probable" {
+		return domain.GraphData{}, errors.New("confidence must be all, confirmed or probable")
 	}
 	allow := func(e domain.Edge) bool {
 		return confidence == "all" || string(e.Confidence) == confidence
@@ -269,7 +265,7 @@ func (g *Graph) Subgraph(ctx context.Context, rootID int64, depth int, confidenc
 		if _, ok := g.symbols[rootID]; !ok {
 			return data, ErrSymbolNotFound
 		}
-		data.Root = strconv.FormatInt(rootID, 10)
+		data.Root = g.symbols[rootID].Key
 		include[rootID] = true
 		visited := map[int64]bool{rootID: true}
 		distance := map[int64]int{rootID: 0}
@@ -372,7 +368,7 @@ func (g *Graph) Subgraph(ctx context.Context, rootID int64, depth int, confidenc
 	for _, id := range ids {
 		s := g.symbols[id]
 		data.Nodes = append(data.Nodes, domain.GraphNode{
-			ID: strconv.FormatInt(id, 10), Label: s.Name, Kind: s.Kind,
+			ID: s.Key, Label: s.Name, Kind: s.Kind,
 			QualifiedName: s.QualifiedName, File: s.File, Line: s.StartLine,
 			Language: s.Language, InDegree: inDeg[id], OutDegree: outDeg[id],
 		})
@@ -380,7 +376,7 @@ func (g *Graph) Subgraph(ctx context.Context, rootID int64, depth int, confidenc
 	for _, e := range edges {
 		data.Edges = append(data.Edges, domain.GraphEdge{
 			ID:     "e-" + strconv.FormatInt(e.ID, 10),
-			Source: strconv.FormatInt(*e.SrcSymbolID, 10), Target: strconv.FormatInt(*e.DstSymbolID, 10),
+			Source: g.symbols[*e.SrcSymbolID].Key, Target: g.symbols[*e.DstSymbolID].Key,
 			Kind: e.Kind, Confidence: e.Confidence, Reason: e.Reason, File: e.SrcFile, Line: e.Line,
 		})
 	}

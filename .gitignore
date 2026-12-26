@@ -1,1 +1,9 @@
 prompts/
+node_modules/
+bin/
+web/dist/
+*.tsbuildinfo
+.env
+*.db
+*.db-shm
+*.db-wal

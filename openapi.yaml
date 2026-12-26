@@ -1,120 +1,55 @@
 openapi: 3.0.3
 info:
   title: RepoMind API
-  version: 0.1.0
-  description: Local, read-only codebase intelligence API. No authentication is configured; the server is intended to bind to localhost.
+  version: 0.2.0
+  description: >-
+    Codebase intelligence for AI coding agents. There are no accounts yet, so the server must only be
+    reachable from the machine it runs on. Queries read one immutable revision, which is the current
+    one unless `revision` is given.
 servers:
-  - url: http://localhost:8080
+  - url: /
 paths:
   /healthz:
     get:
-      summary: Liveness check
+      operationId: health
+      summary: Whether the process is running
       responses:
         "200":
-          description: Service is healthy
+          description: The process is running
           content:
             application/json:
               schema:
-                type: object
-                required: [status, version]
-                properties:
-                  status:
-                    type: string
-                    example: ok
-                  version:
-                    type: string
-                    example: 0.1.0
-  /api/v1/repos:
+                $ref: "#/components/schemas/Health"
+  /readyz:
     get:
-      summary: List registered repositories
+      operationId: ready
+      summary: Whether the service can answer queries
       responses:
         "200":
-          description: Registered repositories
+          description: The database is reachable and migrated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/languages:
+    get:
+      operationId: listLanguages
+      summary: Supported languages, with what each analyzer can and cannot establish
+      responses:
+        "200":
+          description: Languages
           content:
             application/json:
               schema:
                 type: object
-                required: [repos]
+                required: [languages]
                 properties:
-                  repos:
+                  languages:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Repo"
-    post:
-      summary: Register a local Git repository
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [path]
-              properties:
-                path:
-                  type: string
-                  description: Absolute or relative path to an existing directory containing a .git entry
-      responses:
-        "201":
-          description: Repository registered
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Repo"
-        "400":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}:
-    parameters:
-      - $ref: "#/components/parameters/RepoId"
-    get:
-      summary: Get repository detail and stats
-      responses:
-        "200":
-          description: Repository
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Repo"
-        "404":
-          $ref: "#/components/responses/Error"
-    delete:
-      summary: Remove index records for a repository
-      description: Deletes only RepoMind's index data; files on disk are never modified.
-      responses:
-        "204":
-          description: Removed
-        "404":
-          $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/index:
-    parameters:
-      - $ref: "#/components/parameters/RepoId"
-    post:
-      summary: Start an asynchronous index job
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                mode:
-                  type: string
-                  enum: [full, incremental]
-                  default: incremental
-      responses:
-        "202":
-          description: Job accepted
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobAccepted"
-        "400":
-          $ref: "#/components/responses/Error"
-        "404":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
+                      $ref: "#/components/schemas/Language"
   /api/v1/jobs/{id}:
     parameters:
       - name: id
@@ -124,7 +59,8 @@ paths:
           type: integer
           format: int64
     get:
-      summary: Get index job state
+      operationId: getJob
+      summary: Get an index job
       responses:
         "200":
           description: Job
@@ -132,49 +68,217 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IndexJob"
+        "400":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/jobs/latest:
-    parameters:
-      - $ref: "#/components/parameters/RepoId"
+  /api/v1/repositories:
     get:
-      summary: Get the latest index job for a repository
+      operationId: listRepositories
+      summary: List repositories
       responses:
         "200":
-          description: Latest job
+          description: Repositories, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repositories]
+                properties:
+                  repositories:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Repository"
+    post:
+      operationId: createRepository
+      summary: Add a repository
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, path]
+              properties:
+                provider:
+                  $ref: "#/components/schemas/Provider"
+                path:
+                  type: string
+                  description: Root of a Git repository inside a directory the server allows. Relative paths start at the first allowed directory.
+      responses:
+        "201":
+          description: Repository added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repository"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getRepository
+      summary: Get a repository
+      responses:
+        "200":
+          description: Repository
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repository"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepository
+      summary: Delete a repository's index
+      description: Removes RepoMind's records only. Source files are never changed.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/index:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    post:
+      operationId: startIndex
+      summary: Queue an index job
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  $ref: "#/components/schemas/IndexMode"
+      responses:
+        "202":
+          description: Job queued
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/IndexJob"
+        "400":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/symbols:
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/index-status:
     parameters:
-      - $ref: "#/components/parameters/RepoId"
+      - $ref: "#/components/parameters/RepositoryId"
     get:
-      summary: Browse or search symbols
+      operationId: getIndexStatus
+      summary: Get the latest index job
+      responses:
+        "200":
+          description: The latest job, or null when there has been none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job]
+                properties:
+                  job:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/IndexJob"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: listRevisions
+      summary: List the indexed revisions that are kept
+      responses:
+        "200":
+          description: Revisions, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revisions]
+                properties:
+                  revisions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Revision"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/diagnostics:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: listDiagnostics
+      summary: Files the index does not cover, and why
       parameters:
+        - $ref: "#/components/parameters/Revision"
+      responses:
+        "200":
+          description: Diagnostics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [diagnostics]
+                properties:
+                  diagnostics:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Diagnostic"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/symbols:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: listSymbols
+      summary: Browse symbols
+      parameters:
+        - $ref: "#/components/parameters/Revision"
         - name: kind
           in: query
           schema:
-            type: string
-            enum: [function, method, class, type]
+            $ref: "#/components/schemas/SymbolKind"
         - name: q
           in: query
+          description: Text contained in the name or qualified name
           schema:
             type: string
         - name: limit
           in: query
           schema:
             type: integer
+            minimum: 1
+            maximum: 200
             default: 50
         - name: cursor
           in: query
+          description: next_cursor from the previous page
           schema:
             type: string
       responses:
         "200":
-          description: Symbol page
+          description: One page of symbols
           content:
             application/json:
               schema:
@@ -183,56 +287,70 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/symbols/{id}:
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/symbols/{symbol}:
     parameters:
-      - name: id
+      - $ref: "#/components/parameters/RepositoryId"
+      - name: symbol
         in: path
         required: true
         schema:
-          type: integer
-          format: int64
+          type: string
     get:
-      summary: Get symbol detail with callers, callees, and imports
+      operationId: getSymbol
+      summary: Get a symbol with its callers, callees and the imports of its file
+      parameters:
+        - $ref: "#/components/parameters/Revision"
       responses:
         "200":
-          description: Symbol detail
+          description: Symbol
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SymbolDetail"
+        "400":
+          $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/graph:
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/graph:
     parameters:
-      - $ref: "#/components/parameters/RepoId"
+      - $ref: "#/components/parameters/RepositoryId"
     get:
-      summary: Get a subgraph around a symbol, or a repository overview
+      operationId: getGraph
+      summary: Get the call graph around a symbol, or an overview
       parameters:
-        - name: symbol_id
+        - $ref: "#/components/parameters/Revision"
+        - name: symbol
           in: query
+          description: Omit for the most connected symbols
           schema:
-            type: integer
-            format: int64
-          description: Omit to receive the most connected symbols overview.
+            type: string
         - name: depth
           in: query
           schema:
             type: integer
-            default: 2
+            minimum: 1
+            maximum: 6
+            default: 1
         - name: confidence
           in: query
           schema:
             type: string
-            enum: [all, confirmed, uncertain]
+            enum: [all, confirmed, probable]
             default: all
         - name: limit
           in: query
           schema:
             type: integer
-            default: 120
+            minimum: 1
+            maximum: 400
+            default: 160
       responses:
         "200":
-          description: Graph data
+          description: Graph
           content:
             application/json:
               schema:
@@ -241,30 +359,36 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/impact:
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/impact:
     parameters:
-      - $ref: "#/components/parameters/RepoId"
-    get:
-      summary: Compute direct, transitive, and uncertain impact paths for a symbol
-      parameters:
-        - name: symbol_id
-          in: query
-          required: true
-          schema:
-            type: integer
-            format: int64
-        - name: direction
-          in: query
-          schema:
-            type: string
-            enum: [downstream, upstream]
-            default: downstream
-          description: downstream follows callers ("who depends on this"); upstream follows callees ("what this depends on").
-        - name: depth
-          in: query
-          schema:
-            type: integer
-            default: 3
+      - $ref: "#/components/parameters/RepositoryId"
+    post:
+      operationId: analyzeImpact
+      summary: Find what a change to a symbol can affect
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol]
+              properties:
+                symbol:
+                  type: string
+                direction:
+                  type: string
+                  enum: [downstream, upstream]
+                  default: downstream
+                  description: downstream follows callers; upstream follows what the symbol calls.
+                depth:
+                  type: integer
+                  minimum: 1
+                  maximum: 12
+                  default: 5
+                revision:
+                  type: string
       responses:
         "200":
           description: Impact report
@@ -276,12 +400,16 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/v1/repos/{id}/search:
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/search:
     parameters:
-      - $ref: "#/components/parameters/RepoId"
+      - $ref: "#/components/parameters/RepositoryId"
     get:
-      summary: Ranked full-text search over symbols, signatures, and doc snippets
+      operationId: searchSymbols
+      summary: Lexical search over names, signatures and documentation
       parameters:
+        - $ref: "#/components/parameters/Revision"
         - name: q
           in: query
           required: true
@@ -291,16 +419,20 @@ paths:
           in: query
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
       responses:
         "200":
-          description: Search results
+          description: Results, best first
           content:
             application/json:
               schema:
                 type: object
-                required: [count, results]
+                required: [query, count, results]
                 properties:
+                  query:
+                    type: string
                   count:
                     type: integer
                   results:
@@ -309,15 +441,25 @@ paths:
                       $ref: "#/components/schemas/SearchResult"
         "400":
           $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
 components:
   parameters:
-    RepoId:
+    RepositoryId:
       name: id
       in: path
       required: true
       schema:
         type: integer
         format: int64
+    Revision:
+      name: revision
+      in: query
+      description: A revision ID, or at least seven characters of an indexed commit
+      schema:
+        type: string
   responses:
     Error:
       description: Error envelope
@@ -338,49 +480,85 @@ components:
               type: string
             message:
               type: string
-            details:
-              nullable: true
-    Repo:
+    Health:
       type: object
-      required: [id, path, name, indexed_commit, status, created_at, files, symbols, edges]
+      required: [status, version]
       properties:
-        id:
-          type: integer
-          format: int64
-        path:
-          type: string
-        name:
-          type: string
-        indexed_commit:
-          type: string
-        indexed_at:
-          type: string
-          format: date-time
         status:
           type: string
-          enum: [idle, indexing, ready, error]
-        created_at:
+        version:
           type: string
-          format: date-time
+    Capabilities:
+      type: object
+      required: [symbols, imports, calls, inheritance, references, tests]
+      properties:
+        symbols:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+        imports:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+        calls:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+        inheritance:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+        references:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+        tests:
+          type: string
+          enum: [none, syntactic, partial, semantic]
+    Language:
+      type: object
+      required: [language, extensions, version, capabilities, limitations]
+      properties:
+        language:
+          type: string
+        extensions:
+          type: array
+          items:
+            type: string
+        version:
+          type: string
+        capabilities:
+          $ref: "#/components/schemas/Capabilities"
+        limitations:
+          type: array
+          items:
+            type: string
+    Provider:
+      type: string
+      enum: [local]
+    IndexMode:
+      type: string
+      enum: [full, incremental]
+      default: incremental
+    Counts:
+      type: object
+      required: [files, symbols, edges, confirmed_edges, probable_edges, unresolved_calls, external_calls, diagnostics]
+      properties:
         files:
           type: integer
         symbols:
           type: integer
         edges:
           type: integer
-        languages:
-          type: array
-          items:
-            type: string
-    SymbolKind:
-      type: string
-      enum: [function, method, class, type]
-    Confidence:
-      type: string
-      enum: [confirmed, uncertain]
-    Symbol:
+        confirmed_edges:
+          type: integer
+        probable_edges:
+          type: integer
+        unresolved_calls:
+          type: integer
+        external_calls:
+          type: integer
+        diagnostics:
+          type: integer
+    Revision:
       type: object
-      required: [id, kind, name, qualified_name, start_line, end_line, signature]
+      description: One complete, immutable index snapshot.
+      required: [id, repo_id, commit, tree_hash, indexed_at, counts, languages]
       properties:
         id:
           type: integer
@@ -388,9 +566,69 @@ components:
         repo_id:
           type: integer
           format: int64
-        file_id:
+        commit:
+          type: string
+        tree_hash:
+          type: string
+        indexed_at:
+          type: string
+          format: date-time
+        counts:
+          $ref: "#/components/schemas/Counts"
+        languages:
+          type: array
+          items:
+            type: string
+    Repository:
+      type: object
+      required: [id, provider, path, name, status, created_at, revision]
+      properties:
+        id:
           type: integer
           format: int64
+        provider:
+          $ref: "#/components/schemas/Provider"
+        path:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [registered, indexing, ready, error]
+        created_at:
+          type: string
+          format: date-time
+        revision:
+          description: The current revision, or null before the first successful index run.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Revision"
+    Diagnostic:
+      type: object
+      required: [file, severity, code, message]
+      properties:
+        file:
+          type: string
+        severity:
+          type: string
+          enum: [error, warning]
+        code:
+          type: string
+        message:
+          type: string
+    SymbolKind:
+      type: string
+      enum: [function, method, class, interface, struct, enum, type, module]
+    Confidence:
+      type: string
+      enum: [confirmed, probable]
+    Symbol:
+      type: object
+      required: [id, kind, name, qualified_name, ordinal, start_line, end_line, signature]
+      properties:
+        id:
+          type: string
+          description: Stays the same across revisions while the declaration keeps its file, kind and name.
         kind:
           $ref: "#/components/schemas/SymbolKind"
         name:
@@ -402,10 +640,8 @@ components:
           description: Distinguishes repeated declarations of one qualified name within a file.
         parent_qualified_name:
           type: string
-        parent_symbol_id:
-          type: integer
-          format: int64
-          nullable: true
+        content_hash:
+          type: string
         start_line:
           type: integer
         end_line:
@@ -422,25 +658,14 @@ components:
       type: object
       required: [raw_path, line]
       properties:
-        id:
-          type: integer
-          format: int64
-        repo_id:
-          type: integer
-          format: int64
-        file_id:
-          type: integer
-          format: int64
         raw_path:
           type: string
         imported_name:
           type: string
         alias:
           type: string
-        resolved_file_id:
-          type: integer
-          format: int64
-          nullable: true
+        resolved_file:
+          type: string
         line:
           type: integer
     RelatedSymbol:
@@ -491,16 +716,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ImportRecord"
-    JobAccepted:
-      type: object
-      required: [job_id]
-      properties:
-        job_id:
-          type: integer
-          format: int64
     IndexJob:
       type: object
-      required: [id, repo_id, mode, status, phase, files_total, files_done, changed_files, created_at]
+      required: [id, repo_id, mode, status, phase, attempt, files_total, files_done, changed_files, created_at]
       properties:
         id:
           type: integer
@@ -509,13 +727,14 @@ components:
           type: integer
           format: int64
         mode:
-          type: string
-          enum: [full, incremental]
+          $ref: "#/components/schemas/IndexMode"
         status:
           type: string
           enum: [queued, running, succeeded, failed]
         phase:
           type: string
+        attempt:
+          type: integer
         files_total:
           type: integer
         files_done:
@@ -567,7 +786,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [calls, imports]
+          enum: [imports, calls, inherits, implements, references, tests]
         confidence:
           $ref: "#/components/schemas/Confidence"
         reason:
@@ -597,8 +816,7 @@ components:
       required: [symbol_id, qualified_name, file, line]
       properties:
         symbol_id:
-          type: integer
-          format: int64
+          type: string
         qualified_name:
           type: string
         file:
@@ -627,7 +845,7 @@ components:
           type: string
     ImpactReport:
       type: object
-      required: [target, direction, max_depth, direct, transitive, uncertain_paths, truncated, scanned_nodes, outcome, file_scope_callers, unresolved_calls, unresolved_total, limitations]
+      required: [target, direction, max_depth, direct, transitive, probable_paths, truncated, scanned_nodes, outcome, file_scope_callers, unresolved_calls, unresolved_total, limitations]
       properties:
         target:
           $ref: "#/components/schemas/ImpactPathNode"
@@ -644,7 +862,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ImpactItem"
-        uncertain_paths:
+        probable_paths:
           type: array
           items:
             $ref: "#/components/schemas/ImpactItem"

@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"repomind/internal/domain"
-	"repomind/internal/store/sqlite"
+	"repomind/internal/store/postgres"
 )
 
 // indexFiles indexes an ad-hoc repository and returns its symbols and edges.
-func indexFiles(t *testing.T, files map[string]string) (*sqlite.Store, domain.Repo, []domain.Symbol, []domain.Edge) {
+func indexFiles(t *testing.T, files map[string]string) (*postgres.Store, domain.Repo, []domain.Symbol, []domain.Edge) {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -17,22 +17,19 @@ func indexFiles(t *testing.T, files map[string]string) (*sqlite.Store, domain.Re
 		writeFile(t, dir, rel, content)
 	}
 	store, svc := newHarness(t)
-	repo, err := store.CreateRepo(ctx, dir, "fixture")
+	repo, err := store.CreateRepo(ctx, postgres.DefaultWorkspace, domain.ProviderLocal, dir, "fixture")
 	if err != nil {
 		t.Fatalf("CreateRepo: %v", err)
 	}
-	summary, err := svc.Index(ctx, repo, domain.IndexFull, nil)
-	if err != nil {
-		t.Fatalf("index: %v", err)
-	}
+	summary := index(t, store, svc, &repo, domain.IndexFull)
 	if summary.FilesFailed != 0 {
 		t.Fatalf("files failed to parse: %+v", summary)
 	}
-	symbols, err := store.SymbolsByRepo(ctx, repo.ID)
+	symbols, err := store.Symbols(ctx, repo.Revision.ID)
 	if err != nil {
 		t.Fatalf("SymbolsByRepo: %v", err)
 	}
-	edges, err := store.EdgesByRepo(ctx, repo.ID)
+	edges, err := store.Edges(ctx, repo.Revision.ID)
 	if err != nil {
 		t.Fatalf("EdgesByRepo: %v", err)
 	}
@@ -85,6 +82,7 @@ func TestDuplicateDeclarationsKeepDistinctIdentity(t *testing.T) {
 			if got := countSymbols(symbols, tt.qn); got != tt.want {
 				t.Fatalf("got %d symbols named %s, want %d", got, tt.qn, tt.want)
 			}
+			keys := map[string]bool{}
 			seen := map[[3]any]bool{}
 			for _, s := range symbols {
 				key := [3]any{s.File, string(s.Kind) + s.QualifiedName, s.Ordinal}
@@ -92,6 +90,10 @@ func TestDuplicateDeclarationsKeepDistinctIdentity(t *testing.T) {
 					t.Fatalf("duplicate identity %v", key)
 				}
 				seen[key] = true
+				if keys[s.Key] {
+					t.Fatalf("duplicate public ID %s", s.Key)
+				}
+				keys[s.Key] = true
 			}
 		})
 	}
