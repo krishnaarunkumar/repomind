@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, Loader2, RefreshCw, Search } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, ChevronsUpDown, Loader2, LogOut, RefreshCw, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useSession } from '@/session';
 import { repositoryItems } from './navigation';
 
 function RepositorySelector({ section }: { section?: string }) {
@@ -100,6 +101,39 @@ function SystemStatus() {
   );
 }
 
+function UserMenu() {
+  const { user } = useSession();
+  const queries = useQueryClient();
+  if (!user) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="grid size-9 place-items-center rounded-full bg-secondary text-sm font-bold uppercase hover:brightness-95" aria-label={`Account of ${user.login}`}>
+          {user.login[0]}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <div className="px-2 py-1.5 text-sm">
+          <span className="block truncate font-semibold">{user.name}</span>
+          {user.name !== user.login && <span className="block truncate text-muted-foreground">{user.login}</span>}
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            // Nothing of this account may stay in memory for the next person.
+            void api.signOut().finally(() => {
+              queries.clear();
+              window.location.assign('/');
+            });
+          }}
+        >
+          <LogOut /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function Tabs({ className }: { className?: string }) {
   const { selectedRepo } = useApp();
   if (!selectedRepo) return null;
@@ -134,14 +168,15 @@ export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
           <span className="hidden sm:inline">RepoMind</span>
         </Link>
         <RepositorySelector section={section} />
-        <Tabs className="mx-auto hidden lg:flex" />
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:ml-0">
+        <Tabs className="ml-auto hidden lg:flex" />
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Button variant="outline" size="sm" onClick={onOpenPalette} aria-label="Search and commands" title="Ctrl K">
             <Search />
             <span className="hidden sm:inline">Search</span>
           </Button>
           <IndexButton />
           <SystemStatus />
+          <UserMenu />
         </div>
       </div>
       <Tabs className="-mx-1 pb-3 lg:hidden" />

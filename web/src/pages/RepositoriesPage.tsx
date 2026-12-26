@@ -1,11 +1,49 @@
-import { ArrowRight, Play, Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowRight, GitBranch, Lock, Play, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../AppContext';
 import type { Repo } from '../api/client';
+import { AddRepository } from '../components/AddRepository';
+import { BranchField } from '../components/BranchField';
 import { Skyline } from '../city/Skyline';
 import { EmptyState, ErrorNotice, ProgressBar, Spinner, StatusPill, formatNumber, middleTruncate, phaseLabel, shortSha, timeAgo } from '../components/legacy';
 import { Button } from '../components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+
+/** Shows the branch and switches to another one. */
+function ChangeBranch({ repo, disabled }: { repo: Repo; disabled: boolean }) {
+  const { startIndex } = useApp();
+  const [open, setOpen] = useState(false);
+  const [ref, setRef] = useState('');
+  const [error, setError] = useState('');
+  const label = /^[0-9a-f]{40}$/.test(repo.ref) ? shortSha(repo.ref) : repo.ref;
+  return (
+    <Dialog open={open} onOpenChange={(next) => { setOpen(next); setRef(''); setError(''); }}>
+      <DialogTrigger asChild>
+        <button type="button" disabled={disabled} title="Choose another branch or commit"
+          className="mt-1.5 -ml-2 flex min-h-8 max-w-full items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-info enabled:hover:bg-muted">
+          <GitBranch className="size-4 shrink-0" /> <span className="truncate">{label}</span>
+        </button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Which version of {repo.name}?</DialogTitle>
+          <DialogDescription>Now: {label}. The current city stays until the new one is ready.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          const next = ref.trim();
+          if (!next) return setError('Enter a branch or a commit ID.');
+          startIndex(repo.id, 'incremental', next).then(() => setOpen(false), (err: Error) => setError(err.message));
+        }}>
+          <BranchField repository={repo.path} value={ref} onChange={setRef} />
+          {error && <div className="mt-3"><ErrorNotice message={error} /></div>}
+          <Button type="submit" size="lg" className="mt-4 w-full">Switch</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function RepoCard({
   repo,
@@ -37,19 +75,24 @@ function RepoCard({
         </button>
       ) : (
         <div className="grid h-32 place-items-center bg-muted text-sm text-muted-foreground">
-          {indexing ? 'Building…' : 'Nothing built yet'}
+          {repo.access !== 'ok' ? 'Closed' : indexing ? 'Building…' : 'Nothing built yet'}
         </div>
       )}
       <div className="flex flex-1 flex-col gap-4 p-6">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-xl font-bold tracking-tight">{repo.name}</h3>
-            <p className="truncate font-mono text-[13px] text-muted-foreground" title={repo.path}>
-              {middleTruncate(repo.path, 48)}
-            </p>
+            <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <span className="truncate">{repo.name}</span>
+              {repo.private && <Lock className="size-4 shrink-0 text-muted-foreground" aria-label="Private" />}
+            </h3>
+            <p className="truncate text-sm text-muted-foreground" title={repo.path}>{middleTruncate(repo.path, 48)}</p>
+            {repo.provider === 'github' && repo.access === 'ok' && <ChangeBranch repo={repo} disabled={busy || indexing} />}
           </div>
-          <StatusPill status={indexing ? 'indexing' : repo.status} />
+          {repo.access === 'ok' && <StatusPill status={indexing ? 'indexing' : repo.status} />}
         </div>
+        {repo.access !== 'ok' && (
+          <ErrorNotice message={repo.access === 'denied' ? 'GitHub does not give you access to this repository any more.' : 'GitHub could not confirm your access. This page tries again by itself.'} />
+        )}
 
         {counts && revision && (
           <p className="text-[15px] text-muted-foreground">
@@ -75,7 +118,7 @@ function RepoCard({
         {failed && !indexing && <ErrorNotice message={job?.error || 'The last index did not complete. Check that the path is still accessible.'} />}
 
         <div className="mt-auto flex flex-wrap items-center gap-1">
-          {neverIndexed ? (
+          {repo.access !== 'ok' ? null : neverIndexed ? (
             <Button onClick={() => onIndex('incremental')} disabled={busy}>
               <Play /> Index now
             </Button>
@@ -110,42 +153,11 @@ function RepoCard({
 }
 
 export function RepositoriesPage() {
-  const { repos, reposLoaded, registerRepo, startIndex, removeRepo } = useApp();
+  const { repos, reposLoaded, startIndex, removeRepo } = useApp();
   const navigate = useNavigate();
-  const [path, setPath] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
   const [cardError, setCardError] = useState('');
   const [busyRepo, setBusyRepo] = useState<number | null>(null);
   const [deletingRepo, setDeletingRepo] = useState<number | null>(null);
-
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = path.trim();
-    if (!trimmed) {
-      setFormError('Enter the path to a local Git repository.');
-      return;
-    }
-    setSubmitting(true);
-    setFormError('');
-    try {
-      const repo = await registerRepo(trimmed);
-      setPath('');
-      try {
-        await startIndex(repo.id, 'incremental');
-      } catch (err) {
-        setFormError(
-          `Repository registered, but indexing could not start: ${
-            err instanceof Error ? err.message : 'unknown error'
-          }`,
-        );
-      }
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not register repository.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleIndex = async (repoId: number, mode: 'incremental' | 'full') => {
     setBusyRepo(repoId);
@@ -177,38 +189,18 @@ export function RepositoriesPage() {
 
   return (
     <>
-      <section className="city-sky relative px-4 pt-14 pb-24 sm:px-7">
+      <section className="city-sky relative z-10 px-4 pt-14 pb-24 sm:px-7">
         <div className="city-clouds high" aria-hidden><i /><i /><i /></div>
         <div className="relative mx-auto max-w-2xl text-center">
           <h1 className="text-[clamp(36px,6vw,56px)] leading-[1.04] font-extrabold tracking-[-0.04em] text-balance">See your codebase like a city</h1>
           <p className="mx-auto mt-4 max-w-lg text-[17px]">
             RepoMind maps what your code uses and what depends on it, with evidence for every link. It never runs the code it reads.
           </p>
-          <form className="mt-8 flex flex-col gap-2 rounded-3xl bg-card p-2 text-left shadow-float sm:flex-row sm:rounded-full" onSubmit={handleSubmit}>
-            <label htmlFor="repo-path" className="sr-only">Path of a Git repository on this server</label>
-            <input
-              id="repo-path"
-              name="path"
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Path to a repository, such as /repos/my-project"
-              className="h-12 w-full min-w-0 shrink-0 rounded-full sm:w-auto sm:flex-1 sm:shrink bg-transparent px-5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-              disabled={submitting}
-              aria-describedby={formError ? 'repo-path-error' : 'repo-path-hint'}
-            />
-            <Button type="submit" size="lg" disabled={submitting}>
-              {submitting ? 'Adding…' : <><Plus /> Add repository</>}
-            </Button>
-          </form>
-          <p id="repo-path-hint" className="mt-3 text-sm">It must be a Git repository in a folder this server allows. GitHub is not connected yet.</p>
-          {formError && <div id="repo-path-error" className="mt-3 text-left"><ErrorNotice message={formError} /></div>}
+          <div className="mt-8"><AddRepository /></div>
         </div>
       </section>
 
-      <section className="relative mx-auto -mt-10 max-w-6xl px-4 pb-16 sm:px-7" aria-label="Your repositories">
+      <section className="relative z-20 mx-auto -mt-10 max-w-6xl px-4 pb-16 sm:px-7" aria-label="Your repositories">
         {cardError && <div className="mb-5"><ErrorNotice message={cardError} /></div>}
         {!reposLoaded ? (
           <div className="rounded-3xl bg-card p-10 shadow-float"><Spinner label="Loading repositories…" /></div>

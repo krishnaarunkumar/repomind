@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
-    // Loopback only: the API has no accounts yet.
+    // Loopback only: the API may run without accounts.
     host: '127.0.0.1',
     port: 3000,
     proxy: { '/api': api, '/healthz': api, '/readyz': api },

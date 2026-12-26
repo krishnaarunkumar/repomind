@@ -1,7 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { api, ApiError, type IndexJob, type IndexMode, type Repo } from './api/client';
+import { api, ApiError, type IndexJob, type IndexMode, type NewRepository, type Repo } from './api/client';
 
 interface AppContextValue {
   repos: Repo[];
@@ -11,8 +11,9 @@ interface AppContextValue {
   selectedRepo: Repo | null;
   /** The latest index job of each repository that has one. */
   jobs: Record<number, IndexJob>;
-  startIndex: (repoId: number, mode?: IndexMode) => Promise<void>;
-  registerRepo: (path: string) => Promise<Repo>;
+  startIndex: (repoId: number, mode?: IndexMode, ref?: string) => Promise<void>;
+  /** Adds a repository and starts its first index run. */
+  addRepo: (repo: NewRepository) => Promise<void>;
   removeRepo: (repoId: number) => Promise<void>;
 }
 
@@ -66,6 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     queries: repos.map((repo) => ({
       queryKey: jobKey(repo.id),
       queryFn: async () => (await api.indexStatus(repo.id)).job,
+      enabled: repo.access === 'ok',
       refetchInterval: (query: { state: { data?: IndexJob | null } }) => (isActive(query.state.data) ? 600 : 15_000),
     })),
   });
@@ -87,11 +89,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [activity, queries]);
 
   const startIndex = useCallback(
-    async (repoId: number, mode: IndexMode = 'incremental') => {
+    async (repoId: number, mode: IndexMode = 'incremental', ref?: string) => {
       try {
-        queries.setQueryData(jobKey(repoId), await api.startIndex(repoId, mode));
+        queries.setQueryData(jobKey(repoId), await api.startIndex(repoId, mode, ref));
+        if (ref) await queries.invalidateQueries({ queryKey: reposKey });
       } catch (err) {
-        if (!(err instanceof ApiError && err.code === 'repo_busy')) throw err;
+        if (ref || !(err instanceof ApiError && err.code === 'repo_busy')) throw err;
         // Someone else started it; show that job instead of an error.
         await queries.invalidateQueries({ queryKey: jobKey(repoId) });
       }
@@ -99,13 +102,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [queries],
   );
 
-  const registerRepo = useCallback(
-    async (path: string) => {
-      const repo = await api.addLocalRepository(path);
+  const addRepo = useCallback(
+    async (wanted: NewRepository) => {
+      const repo = await api.addRepository(wanted);
       await queries.invalidateQueries({ queryKey: reposKey });
-      return repo;
+      await startIndex(repo.id);
     },
-    [queries],
+    [queries, startIndex],
   );
 
   const removeRepo = useCallback(
@@ -125,7 +128,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectedRepo: repos.find((repo) => repo.id === selectedId) ?? null,
     jobs,
     startIndex,
-    registerRepo,
+    addRepo,
     removeRepo,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

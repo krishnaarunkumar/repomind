@@ -193,6 +193,8 @@ export function phaseLabel(phase: string): string {
   switch (phase) {
     case 'queued':
       return 'Queued';
+    case 'downloading':
+      return 'Downloading from GitHub';
     case 'scanning':
       return 'Scanning files';
     case 'parsing':

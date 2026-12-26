@@ -3,6 +3,8 @@ import type { components, paths } from './schema';
 
 type Schemas = components['schemas'];
 
+export type Session = Schemas['Session'];
+export type NewRepository = NonNullable<paths['/api/v1/repositories']['post']['requestBody']>['content']['application/json'];
 export type Repo = Schemas['Repository'];
 export type Revision = Schemas['Revision'];
 export type IndexJob = Schemas['IndexJob'];
@@ -30,7 +32,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
   ) {
-    super(message);
+    super(message.charAt(0).toUpperCase() + message.slice(1));
     this.name = 'ApiError';
   }
 }
@@ -68,12 +70,15 @@ export const api = {
   ready: () => unwrap(client.GET('/readyz')),
   languages: () => unwrap(client.GET('/api/v1/languages')),
   listRepositories: () => unwrap(client.GET('/api/v1/repositories')),
-  addLocalRepository: (path: string) =>
-    unwrap(client.POST('/api/v1/repositories', { body: { provider: 'local', path } })),
+  session: () => unwrap(client.GET('/api/v1/session')),
+  signOut: () => unwrap(client.POST('/api/v1/auth/logout')),
+  githubRepositories: () => unwrap(client.GET('/api/v1/github/repositories')),
+  branches: (repository: string) => unwrap(client.GET('/api/v1/github/branches', { params: { query: { repository } } })),
+  addRepository: (body: NewRepository) => unwrap(client.POST('/api/v1/repositories', { body })),
   deleteRepository: (id: number) =>
     unwrap(client.DELETE('/api/v1/repositories/{id}', { params: repository(id) })),
-  startIndex: (id: number, mode: IndexMode) =>
-    unwrap(client.POST('/api/v1/repositories/{id}/index', { params: repository(id), body: { mode } })),
+  startIndex: (id: number, mode: IndexMode, ref?: string) =>
+    unwrap(client.POST('/api/v1/repositories/{id}/index', { params: repository(id), body: { mode, ref } })),
   indexStatus: (id: number) =>
     unwrap(client.GET('/api/v1/repositories/{id}/index-status', { params: repository(id) })),
   getSymbols: (id: number, query: { kind?: SymbolKind; q?: string; limit?: number; cursor?: string }) =>
