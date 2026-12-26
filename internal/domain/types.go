@@ -615,3 +615,81 @@ type SymbolPage struct {
 	NextCursor string   `json:"next_cursor,omitempty"`
 	Total      int      `json:"total"`
 }
+
+// Commit is a change recorded in Git.
+type Commit struct {
+	Hash     string       `json:"commit"`
+	Author   string       `json:"author"`
+	Time     time.Time    `json:"time"`
+	Subject  string       `json:"subject"`
+	Files    []CommitFile `json:"files"`
+	FilesAll int          `json:"files_total"`
+}
+
+type CommitFile struct {
+	Path    string `json:"path"`
+	OldPath string `json:"old_path,omitempty"`
+	Status  string `json:"status"`
+}
+
+// FileCount is a file and the number of commits that changed it. Together
+// counts those that also changed the file that was asked about.
+type FileCount struct {
+	Path     string `json:"path"`
+	Changes  int    `json:"changes"`
+	Together int    `json:"together,omitempty"`
+}
+
+// History describes what Git recorded. Files that changed together need not
+// depend on each other.
+type History struct {
+	Commits         []Commit    `json:"commits"`
+	Total           int         `json:"total"`   // Commits that match.
+	Scanned         int         `json:"scanned"` // Commits that are stored.
+	Note            string      `json:"note,omitempty"`
+	MostChanged     []FileCount `json:"most_changed"`
+	ChangedTogether []FileCount `json:"changed_together"`
+}
+
+// ChangedFile is a source file that differs between two states.
+type ChangedFile struct {
+	Path         string `json:"path"`
+	OldPath      string `json:"old_path,omitempty"`
+	Status       string `json:"status"`
+	Language     string `json:"language"`
+	AddedLines   int    `json:"added_lines"`
+	RemovedLines int    `json:"removed_lines"`
+	// OutsideSymbols tells that lines outside any function or type changed.
+	OutsideSymbols bool `json:"outside_symbols"`
+	// Unmapped explains why the changed symbols of the file are not known.
+	Unmapped string   `json:"unmapped,omitempty"`
+	Symbols  []string `json:"symbols"`
+}
+
+type ChangedSymbol struct {
+	Symbol Symbol `json:"symbol"`
+	Change string `json:"change"` // "added" or "modified".
+}
+
+// ChangePoint is one side of a comparison. Commit is empty for files that are
+// not committed.
+type ChangePoint struct {
+	Name    string    `json:"name"`
+	Commit  string    `json:"commit,omitempty"`
+	Subject string    `json:"subject,omitempty"`
+	Time    time.Time `json:"time,omitzero"`
+}
+
+type ChangeReport struct {
+	Base         ChangePoint     `json:"base"`
+	Head         ChangePoint     `json:"head"`
+	Files        []ChangedFile   `json:"files"`
+	FilesTotal   int             `json:"files_total"`
+	Symbols      []ChangedSymbol `json:"symbols"`
+	SymbolsTotal int             `json:"symbols_total"`
+	// Removed is known only when the base has an index.
+	Removed      []ImpactPathNode `json:"removed"`
+	RemovedKnown bool             `json:"removed_known"`
+	Impact       ImpactReport     `json:"impact"`
+	Limitations  []string         `json:"limitations"`
+}

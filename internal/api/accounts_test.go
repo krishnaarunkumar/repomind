@@ -56,6 +56,7 @@ func newWorld(t *testing.T) *world {
 		ID: 21, Private: true, Installed: true, Readers: []string{"ann"},
 		Branches: map[string]string{"main": first, "feature/x": second},
 		Files:    map[string]map[string]string{first: code("One"), second: code("Two"), third: code("Three")},
+		Parents:  map[string]string{second: first, third: second},
 	}
 	hub.Repos["org/open"] = &testkit.HubRepo{ID: 22, Branches: map[string]string{"main": first}, Files: map[string]map[string]string{first: code("Open")}}
 	hub.Extra = []tar.Header{
@@ -306,6 +307,28 @@ func TestGitHubRepository(t *testing.T) {
 	if len(page.Symbols) != 1 || page.Symbols[0].Name != "Three" {
 		t.Fatalf("symbols: %+v", page.Symbols)
 	}
+
+	changes := fmt.Sprintf("/api/v1/repositories/%d/changes", repo.ID)
+	var report domain.ChangeReport
+	ann.want(200, "", "POST", changes, nil, &report) // The commit before.
+	if report.Base.Commit != second || report.Head.Commit != third || len(report.Files) != 1 || report.Files[0].Path != "a.go" || report.Files[0].AddedLines != 3 ||
+		len(report.Symbols) != 1 || report.Symbols[0].Symbol.Name != "Three" || !report.RemovedKnown || len(report.Removed) != 1 || report.Removed[0].QualifiedName != "m.Two" {
+		t.Fatalf("changes: %+v", report)
+	}
+	ann.want(200, "", "POST", changes, m{"base": "main"}, &report)
+	if report.Base.Commit != first || report.Removed[0].QualifiedName != "m.One" {
+		t.Fatalf("changes since main: %+v", report)
+	}
+	ann.want(404, "not_found", "POST", changes, m{"base": "gone"}, nil)
+	ann.want(400, "invalid_ref", "POST", changes, m{"base": "../../user"}, nil)
+	w.signIn("bob").want(404, "not_found", "POST", changes, nil, nil)
+	var history domain.History
+	ann.want(200, "", "GET", fmt.Sprintf("/api/v1/repositories/%d/history", repo.ID), nil, &history)
+	if history.Total != 3 || history.Commits[0].Hash != third || history.Commits[0].Subject != "Change c" || len(history.MostChanged) != 1 || history.MostChanged[0] != (domain.FileCount{Path: "a.go", Changes: 3}) {
+		t.Fatalf("history: %+v", history)
+	}
+	w.signIn("bob").want(404, "not_found", "GET", fmt.Sprintf("/api/v1/repositories/%d/history", repo.ID), nil, nil)
+
 	// Public code needs no installation.
 	ann.want(201, "", "POST", "/api/v1/repositories", m{"provider": "github", "repository": "org/open"}, &open)
 	ann.index(open.ID, nil, first)

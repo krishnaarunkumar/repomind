@@ -27,6 +27,8 @@ type HubRepo struct {
 	// Branches maps a branch to its commit, and Files a commit to its content.
 	Branches map[string]string
 	Files    map[string]map[string]string
+	// Parents maps a commit to the one before it.
+	Parents map[string]string
 	// Readers are the logins that may see a private repository.
 	Readers   []string
 	Installed bool
@@ -143,6 +145,22 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 				list = append(list, m{"name": b})
 			}
 			reply(list)
+		case parts[3] == "compare":
+			base, head, _ := strings.Cut(last, "...")
+			if commit, ok := repo.Branches[base]; ok {
+				base = commit
+			}
+			if repo.Files[base] == nil || repo.Files[head] == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			reply(m{"merge_base_commit": m{"sha": base, "commit": m{"message": "Base\n\nbody"}}, "files": repo.diff(base, head)})
+		case parts[3] == "commits" && len(parts) == 4:
+			list := []m{}
+			for at := r.URL.Query().Get("sha"); at != ""; at = repo.Parents[at] {
+				list = append(list, repo.commit(at))
+			}
+			reply(list)
 		case parts[3] == "commits":
 			ref := strings.Join(parts[4:], "/")
 			if commit, ok := repo.Branches[ref]; ok {
@@ -152,13 +170,53 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return
 			}
-			reply(m{"sha": ref})
+			commit := repo.commit(ref)
+			commit["files"] = repo.diff(repo.Parents[ref], ref)
+			reply(commit)
 		case parts[3] == "tarball":
 			_, _ = w.Write(Archive(repo.Files[last], h.Extra))
 		}
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+func (repo *HubRepo) commit(id string) map[string]any {
+	type m = map[string]any
+	parents := []m{}
+	if p := repo.Parents[id]; p != "" {
+		parents = append(parents, m{"sha": p})
+	}
+	return m{"sha": id, "parents": parents, "commit": m{"message": "Change " + id[:1] + "\n\nMore text", "author": m{"name": "Ann", "date": "2026-12-01T10:00:00Z"}}}
+}
+
+// diff replaces whole files, as a patch of GitHub would when every line differs.
+func (repo *HubRepo) diff(from, to string) []map[string]any {
+	out := []map[string]any{}
+	lines := func(sign, text string) (string, int) {
+		list := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		return sign + strings.Join(list, "\n"+sign), len(list)
+	}
+	for _, name := range slices.Sorted(maps.Keys(repo.Files[to])) {
+		now := repo.Files[to][name]
+		old, both := repo.Files[from][name]
+		if both && old == now {
+			continue
+		}
+		added, n := lines("+", now)
+		file := map[string]any{"filename": name, "status": "added", "patch": fmt.Sprintf("@@ -0,0 +1,%d @@\n%s", n, added)}
+		if both {
+			removed, o := lines("-", old)
+			file["status"], file["patch"] = "modified", fmt.Sprintf("@@ -1,%d +1,%d @@\n%s\n%s", o, n, removed, added)
+		}
+		out = append(out, file)
+	}
+	for _, name := range slices.Sorted(maps.Keys(repo.Files[from])) {
+		if _, left := repo.Files[to][name]; !left {
+			out = append(out, map[string]any{"filename": name, "status": "removed"})
+		}
+	}
+	return out
 }
 
 func (h *Hub) reads(repo *HubRepo, login string) bool {

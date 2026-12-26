@@ -127,6 +127,8 @@ func (s *Server) Router() *gin.Engine {
 	repo.GET("/folders", s.getFolders)
 	repo.GET("/folders/evidence", s.getFolderEvidence)
 	repo.POST("/impact", s.analyseImpact)
+	repo.POST("/changes", s.analyzeChanges)
+	repo.GET("/history", s.getHistory)
 	repo.GET("/search", s.search)
 	r.NoRoute(s.serveStatic)
 	return r
@@ -340,6 +342,37 @@ func (s *Server) getFolderEvidence(c *gin.Context) {
 		evidence, err := s.service.FolderEvidence(c.Request.Context(), t, c.Query("source"), c.Query("target"))
 		s.respond(c, http.StatusOK, evidence, err)
 	}
+}
+
+func (s *Server) analyzeChanges(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	body := struct {
+		Base     string `json:"base"`
+		Depth    int    `json:"depth"`
+		Revision string `json:"revision"`
+	}{Depth: 5}
+	if c.Request.ContentLength != 0 && !bindBody(c, &body) {
+		return
+	}
+	report, err := s.service.Changes(c.Request.Context(), service.Target{Who: actor(c), Repository: id, Revision: body.Revision},
+		service.ChangeQuery{Base: strings.TrimSpace(body.Base), Depth: body.Depth})
+	s.respond(c, http.StatusOK, report, err)
+}
+
+func (s *Server) getHistory(c *gin.Context) {
+	t, ok := target(c)
+	if !ok {
+		return
+	}
+	limit, ok := queryInt(c, "limit", 50)
+	if !ok {
+		return
+	}
+	history, err := s.service.History(c.Request.Context(), t, c.Query("path"), limit)
+	s.respond(c, http.StatusOK, history, err)
 }
 
 func (s *Server) analyseImpact(c *gin.Context) {

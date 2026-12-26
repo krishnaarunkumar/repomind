@@ -514,19 +514,28 @@ func (s *Service) Impact(ctx context.Context, t Target, q ImpactQuery) (domain.I
 	if err != nil {
 		return domain.ImpactReport{}, err
 	}
-	g, err := s.loadGraph(ctx, rev)
+	g, err := s.impactGraph(ctx, rev)
 	if err != nil {
 		return domain.ImpactReport{}, err
+	}
+	return g.Impact(ctx, sym.ID, q.Direction, q.Depth, maxImpactNodes)
+}
+
+// impactGraph loads the graph with what an impact report must also mention.
+func (s *Service) impactGraph(ctx context.Context, rev domain.Revision) (*graph.Graph, error) {
+	g, err := s.loadGraph(ctx, rev)
+	if err != nil {
+		return nil, err
 	}
 	calls, err := s.store.UnresolvedCalls(ctx, rev.ID)
 	if err != nil {
-		return domain.ImpactReport{}, err
+		return nil, err
 	}
 	diagnostics, err := s.store.Diagnostics(ctx, rev.ID)
 	if err != nil {
-		return domain.ImpactReport{}, err
+		return nil, err
 	}
-	return g.WithCallSites(calls, len(diagnostics)).Impact(ctx, sym.ID, q.Direction, q.Depth, maxImpactNodes)
+	return g.WithCallSites(calls, len(diagnostics)), nil
 }
 
 func (s *Service) Search(ctx context.Context, t Target, query string, limit int) ([]domain.SearchResult, error) {

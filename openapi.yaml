@@ -809,6 +809,95 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/changes:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    post:
+      operationId: analyzeChanges
+      summary: Find what changed since a commit and what that can affect
+      description: >-
+        Compares the newest index with a branch, tag or commit. A local repository is compared with its files on disk,
+        so changes that are not committed count too. A GitHub repository is compared from the commit where the two versions
+        parted. Only source files are compared.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                base:
+                  type: string
+                  description: >-
+                    Branch, tag or commit; "~2" at the end goes back two commits in a local repository. By default the last
+                    commit of a local repository, and the commit before the indexed one on GitHub.
+                depth:
+                  type: integer
+                  minimum: 1
+                  maximum: 12
+                  default: 5
+                revision:
+                  type: string
+      responses:
+        "200":
+          description: Change report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeReport"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getHistory
+      summary: List commits, and files that often changed or changed together
+      description: Covers the commits that were read by the newest index run. Merges are left out.
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+        - name: path
+          in: query
+          description: Only commits that changed this file. Its earlier names are not followed.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/History"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/search:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -1520,6 +1609,162 @@ components:
           minItems: 1
           items:
             type: string
+    ChangeReport:
+      type: object
+      required: [base, head, files, files_total, symbols, symbols_total, removed, removed_known, impact, limitations]
+      properties:
+        base:
+          $ref: "#/components/schemas/ChangePoint"
+        head:
+          $ref: "#/components/schemas/ChangePoint"
+        files:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/ChangedFile"
+        files_total:
+          type: integer
+        symbols:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/ChangedSymbol"
+        symbols_total:
+          type: integer
+        removed:
+          type: array
+          description: Symbols that no longer exist. Only filled when the base has an index.
+          items:
+            $ref: "#/components/schemas/ImpactPathNode"
+        removed_known:
+          type: boolean
+        impact:
+          $ref: "#/components/schemas/ImpactReport"
+        limitations:
+          type: array
+          items:
+            type: string
+    ChangePoint:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        commit:
+          type: string
+          description: Missing when files that are not committed are compared.
+        subject:
+          type: string
+        time:
+          type: string
+          format: date-time
+    ChangedFile:
+      type: object
+      required: [path, status, language, added_lines, removed_lines, outside_symbols, symbols]
+      properties:
+        path:
+          type: string
+        old_path:
+          type: string
+        status:
+          $ref: "#/components/schemas/ChangeStatus"
+        language:
+          type: string
+        added_lines:
+          type: integer
+        removed_lines:
+          type: integer
+        outside_symbols:
+          type: boolean
+          description: Whether lines outside functions and types changed.
+        unmapped:
+          type: string
+          description: Why the changed symbols of this file are not known.
+        symbols:
+          type: array
+          description: IDs of the changed symbols.
+          items:
+            type: string
+    ChangedSymbol:
+      type: object
+      required: [symbol, change]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        change:
+          type: string
+          enum: [added, modified]
+    ChangeStatus:
+      type: string
+      enum: [added, modified, deleted, renamed]
+    History:
+      type: object
+      required: [commits, total, scanned, most_changed, changed_together]
+      properties:
+        commits:
+          type: array
+          items:
+            $ref: "#/components/schemas/Commit"
+        total:
+          type: integer
+          description: How many of the stored commits match.
+        scanned:
+          type: integer
+          description: How many commits are stored.
+        note:
+          type: string
+          description: What the stored commits do not cover.
+        most_changed:
+          type: array
+          description: Only without a path.
+          items:
+            $ref: "#/components/schemas/FileCount"
+        changed_together:
+          type: array
+          description: >-
+            Only with a path. Files that changed in the same commits at least twice. This is an observation and no proof
+            of a dependency. Commits with more than 30 files are left out.
+          items:
+            $ref: "#/components/schemas/FileCount"
+    Commit:
+      type: object
+      required: [commit, author, time, subject, files, files_total]
+      properties:
+        commit:
+          type: string
+        author:
+          type: string
+          description: The name in the commit. Addresses are not stored.
+        time:
+          type: string
+          format: date-time
+        subject:
+          type: string
+        files:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path:
+                type: string
+              old_path:
+                type: string
+              status:
+                $ref: "#/components/schemas/ChangeStatus"
+        files_total:
+          type: integer
+    FileCount:
+      type: object
+      required: [path, changes]
+      properties:
+        path:
+          type: string
+        changes:
+          type: integer
+        together:
+          type: integer
     RelatedTest:
       type: object
       required: [file, line, distance, confidence, path]

@@ -494,6 +494,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find what changed since a commit and what that can affect
+         * @description Compares the newest index with a branch, tag or commit. A local repository is compared with its files on disk, so changes that are not committed count too. A GitHub repository is compared from the commit where the two versions parted. Only source files are compared.
+         */
+        post: operations["analyzeChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List commits, and files that often changed or changed together
+         * @description Covers the commits that were read by the newest index run. Merges are left out.
+         */
+        get: operations["getHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repositories/{id}/search": {
         parameters: {
             query?: never;
@@ -834,6 +878,80 @@ export interface components {
             related_tests: components["schemas"]["RelatedTest"][];
             related_tests_total: number;
             limitations: string[];
+        };
+        ChangeReport: {
+            base: components["schemas"]["ChangePoint"];
+            head: components["schemas"]["ChangePoint"];
+            files: components["schemas"]["ChangedFile"][];
+            files_total: number;
+            symbols: components["schemas"]["ChangedSymbol"][];
+            symbols_total: number;
+            /** @description Symbols that no longer exist. Only filled when the base has an index. */
+            removed: components["schemas"]["ImpactPathNode"][];
+            removed_known: boolean;
+            impact: components["schemas"]["ImpactReport"];
+            limitations: string[];
+        };
+        ChangePoint: {
+            name: string;
+            /** @description Missing when files that are not committed are compared. */
+            commit?: string;
+            subject?: string;
+            /** Format: date-time */
+            time?: string;
+        };
+        ChangedFile: {
+            path: string;
+            old_path?: string;
+            status: components["schemas"]["ChangeStatus"];
+            language: string;
+            added_lines: number;
+            removed_lines: number;
+            /** @description Whether lines outside functions and types changed. */
+            outside_symbols: boolean;
+            /** @description Why the changed symbols of this file are not known. */
+            unmapped?: string;
+            /** @description IDs of the changed symbols. */
+            symbols: string[];
+        };
+        ChangedSymbol: {
+            symbol: components["schemas"]["Symbol"];
+            /** @enum {string} */
+            change: "added" | "modified";
+        };
+        /** @enum {string} */
+        ChangeStatus: "added" | "modified" | "deleted" | "renamed";
+        History: {
+            commits: components["schemas"]["Commit"][];
+            /** @description How many of the stored commits match. */
+            total: number;
+            /** @description How many commits are stored. */
+            scanned: number;
+            /** @description What the stored commits do not cover. */
+            note?: string;
+            /** @description Only without a path. */
+            most_changed: components["schemas"]["FileCount"][];
+            /** @description Only with a path. Files that changed in the same commits at least twice. This is an observation and no proof of a dependency. Commits with more than 30 files are left out. */
+            changed_together: components["schemas"]["FileCount"][];
+        };
+        Commit: {
+            commit: string;
+            /** @description The name in the commit. Addresses are not stored. */
+            author: string;
+            /** Format: date-time */
+            time: string;
+            subject: string;
+            files: {
+                path: string;
+                old_path?: string;
+                status: components["schemas"]["ChangeStatus"];
+            }[];
+            files_total: number;
+        };
+        FileCount: {
+            path: string;
+            changes: number;
+            together?: number;
         };
         RelatedTest: {
             symbol?: components["schemas"]["Symbol"];
@@ -1692,6 +1810,79 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    analyzeChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Branch, tag or commit; "~2" at the end goes back two commits in a local repository. By default the last commit of a local repository, and the commit before the indexed one on GitHub. */
+                    base?: string;
+                    /** @default 5 */
+                    depth?: number;
+                    revision?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Change report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getHistory: {
+        parameters: {
+            query?: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+                /** @description Only commits that changed this file. Its earlier names are not followed. */
+                path?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];

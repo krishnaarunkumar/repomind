@@ -159,7 +159,11 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 		}
 	}
 	if repo.Provider == domain.ProviderLocal {
-		return w.indexer.Index(ctx, repo, job.Mode, progress)
+		summary, err := w.indexer.Index(ctx, repo, job.Mode, progress)
+		if err == nil {
+			err = w.saveHistory(ctx, repo, func() ([]domain.Commit, string, error) { return localHistory(ctx, repo.Path) })
+		}
+		return summary, err
 	}
 	if w.github == nil {
 		return domain.IndexSummary{}, errors.New("GitHub is not set up on this worker")
@@ -174,7 +178,17 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 	if err != nil {
 		return domain.IndexSummary{}, err
 	}
-	return w.indexer.IndexSource(ctx, repo, indexer.Source{Dir: dir, Commit: commit}, job.Mode, progress)
+	summary, err := w.indexer.IndexSource(ctx, repo, indexer.Source{Dir: dir, Commit: commit}, job.Mode, progress)
+	if err == nil {
+		err = w.saveHistory(ctx, repo, func() ([]domain.Commit, string, error) {
+			known, err := w.store.StoredCommits(ctx, repo.ID)
+			if err != nil {
+				return nil, "", err
+			}
+			return w.github.History(ctx, repo.Path, repo.GitHubID, commit, known)
+		})
+	}
+	return summary, err
 }
 
 const downloadPrefix = "repomind-source-"
