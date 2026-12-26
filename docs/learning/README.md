@@ -18,6 +18,7 @@ Reading these pages does not show that someone understands a module. That is che
 | 6 | [API and dashboard](06-api-and-dashboard.md) | `service`, `api`, `web` | |
 | 7 | [Deployment](07-deployment.md) | `Dockerfile`, `compose.yaml` | 4 |
 | 8 | [Accounts and GitHub](08-accounts-and-github.md) | `github`, `service/accounts.go`, `api/auth.go` | 3, 6 |
+| 9 | [Git changes and tests](09-git-changes.md) | `gitread`, `service/changes.go`, `graph/tests.go` | 5 |
 
 Every member should know this page and the basics of all modules. The owner of a module should also be
 able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](ASSESSMENT.md).
@@ -28,6 +29,7 @@ able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](A
 | 1: PostgreSQL, sandbox, API contract, dashboard, Compose | 3, 4, 6, 7 |
 | 2: accounts, workspaces, GitHub repositories | 8 |
 | 3: JavaScript, TypeScript, Java, C, C++ and Rust | 1, 2, and changes in 4 and 7 |
+| 4: Go across files, inheritance, related tests, Git | 9, and changes in 1, 2, 3 and 5 |
 
 ## The idea in one minute
 
@@ -71,8 +73,10 @@ flowchart LR
     L --> B1[search over confirmed edges]
     L --> B2[search over all edges]
     B1 --> D[direct and transitive]
+    B1 --> T[tests on the way]
     B2 --> P[probable paths: the rest]
     L --> U[unresolved calls with a matching name]
+    T --> O
     D --> O[outcome and limitations]
     P --> O
     U --> O
@@ -92,7 +96,7 @@ git init && git add . && git commit -m demo
 
 Set `REPOMIND_LOCAL_REPOS` in `.env` to the full path of `repomind-demo`, start RepoMind with the guide
 for [Linux](../DEPLOYMENT-LINUX.md) or [Windows](../DEPLOYMENT-WINDOWS.md), and add `/repos/shop` in the
-dashboard. You should see 5 files, 19 symbols and 15 relationships.
+dashboard. You should see 6 files, 21 symbols and 24 relationships.
 
 Modules 1 and 2 also use a second small project, [example-languages](example-languages), with C, Java and Rust.
 Copy it the same way and add `/repos/languages`:
@@ -104,7 +108,7 @@ cd ~/repomind-demo/languages
 git init && git add . && git commit -m demo
 ```
 
-You should see 9 files, 19 symbols and 15 relationships.
+You should see 9 files, 19 symbols and 16 relationships.
 
 To look inside the database:
 
@@ -151,8 +155,8 @@ That is the goal, but nobody has measured it here yet. The benchmark is planned 
 claim a number.
 
 **How do you know that the results are correct?**
-Confirmed Go edges were compared with Go's own type checker: 1,490 of 1,490 in gin and 555 of 555 in
-RepoMind agreed. 17 more could not be compared. For Python, 200 edges were read by hand once, 196 were
+Confirmed Go edges were compared with Go's own type checker: 14,740 of 14,740 in gin, Caddy and RepoMind agreed. 98 more could
+not be compared. For Python, 200 edges were read by hand once, 196 were
 correct, and the cause of the four errors was fixed. JavaScript, TypeScript, Java, C and C++ were compared with their own
 compilers. Rust was not: its edges were sampled by hand and compared by argument count, which is weaker evidence.
 [The table](../architecture.md#measured-accuracy) has every number. This measures whether confirmed edges are right, not

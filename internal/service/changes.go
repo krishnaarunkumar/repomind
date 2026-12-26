@@ -135,7 +135,9 @@ func (s *Service) Changes(ctx context.Context, t Target, q ChangeQuery) (domain.
 		if f.Unmapped != "" {
 			unmapped++
 		}
-		removed += f.RemovedLines
+		for _, h := range f.hunks {
+			removed += max(0, h.OldCount-h.NewCount) // Lines that others did not replace.
+		}
 		if len(report.Files) < maxChangedFiles {
 			report.Files = append(report.Files, f.ChangedFile)
 		}

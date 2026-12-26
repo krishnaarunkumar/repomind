@@ -36,8 +36,12 @@ flowchart LR
 
 ### Go
 
-[`Parse`](../../internal/analyzer/golang/golang.go) uses Go's own parser and type checker. The type checker
-needs the declarations of imported packages. RepoMind embeds those of the standard library, in
+[`Parse`](../../internal/analyzer/golang/golang.go) uses Go's own parser and type checker. A type can be declared in another
+file, so [`check`](../../internal/analyzer/golang/packages.go) reads the whole package together, with the packages of the
+repository that it imports. [`goPackages`](../../internal/indexer/gopackages.go) finds those files, and they are sent along.
+Files for another operating system are left out, because they declare the same names again.
+
+The type checker also needs the standard library. RepoMind embeds its declarations, in
 [`Importer`](../../internal/analyzer/golang/stdlib/stdlib.go), so it never runs the Go command.
 
 [`classify`](../../internal/analyzer/golang/binding.go) decides the binding of each call.
@@ -76,13 +80,14 @@ From [cart.go](example/shop/cart.go), [notify.go](example/shop/notify.go) and [m
 | Call | Binding | Why |
 | --- | --- | --- |
 | `addTax(...)` | `direct` | The name is a function declared in this package |
-| `c.subtotal()` | `typed` | The type checker knows that `c` is a `*Cart`, declared in this file |
+| `c.subtotal()` | `typed` | The type checker knows that `c` is a `*Cart` |
 | `n.Notify("paid")` | `interface` | `n` is a `Notifier`; the real type is known only when the program runs |
-| `cart.Total()` | `value` | `cart` comes from another package, which is not loaded, so its type is unknown |
+| `cart.Total()` in `main.go` | `typed` | `NewCart` is in another package, which is read too, so `cart` is a `*Cart` |
 
-The last row shows the main limit of the Go analyzer: it checks each file alone.
+The main limit of the Go analyzer: packages from outside the repository are not read. A value of such a type gets the binding
+`value`, because its type is unknown.
 
-Rust shows the same limit in [lib.rs](example-languages/rust/src/lib.rs). In `sum`, a loop over `self.orders` gives `order` a known origin, so
+Rust shows a similar limit in [lib.rs](example-languages/rust/src/lib.rs). In `sum`, a loop over `self.orders` gives `order` a known origin, so
 `order.total()` is `typed`. In `largest`, `order` is the parameter of a closure without a written type, so the same call is `value`.
 
 ## Demonstration
@@ -92,12 +97,12 @@ explain each binding from the source.
 
 ## Trade-offs, limits and failures
 
-- **One file at a time.** This allows caching per file and works on code that does not build. The cost is
-  that Go types from other files are unknown.
+- **A result per file.** It can be cached, and code that does not build can still be read. For Go, C and C++ the
+  files around it count too, so an edit makes more files be read again.
 - **An established parser for each language.** It knows the language better than anything we could write. The cost is an image of
   850 MB, and that the source must be valid for the version of that parser.
-- **Headers make C and C++ different.** A C file means little without them, so [`headerIndex`](../../internal/indexer/headers.go) sends them along. After a
-  change in a header, every file that includes it is read again.
+- **Headers matter in C and C++.** A C file means little without them, so [`headerIndex`](../../internal/indexer/headers.go) sends them
+  along. After a change in a header, every file that includes it is read again.
 - **Nothing is guessed here.** An unknown receiver is recorded as `value`.
 - **A file with a syntax error** gives no symbols. It becomes a diagnostic, and other files continue.
 

@@ -136,6 +136,20 @@ compared, as the compiler does, also when neither package knows the other. An em
 could add or hide methods, so then the edge is probable. A Go interface that only embeds interfaces from
 libraries has no edges.
 
+### Git
+
+RepoMind never starts Git in a repository, because its configuration can run other programs. `internal/gitread` reads
+commits, directories and files itself, with limits on size and depth. For a GitHub repository, GitHub is asked for the
+comparison and the commits, with the access of the user or of the app.
+
+- After each index run the worker stores the newest commits: 1,000 of a local repository, 100 of one on GitHub (15 without
+  the app, because of GitHub's limit). Names of authors are stored, addresses are not. When the history cannot be read, the
+  index stays usable and the reason is shown.
+- A comparison goes from a branch, tag or commit to the indexed files. Locally these are the files on disk. A file that
+  changed after it was indexed is reported and not linked to symbols.
+- Each changed line belongs to the innermost symbol around it. Lines outside symbols are counted and not traced.
+- Files that changed together are an observation. They never become edges.
+
 ### Related tests
 
 An impact report lists tests from which calls lead to the target, with the path as evidence. Test code is recognised

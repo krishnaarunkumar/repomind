@@ -103,7 +103,7 @@ them from the source.
 
 ## Trade-offs, limits and failures
 
-- **Correct before complete.** In gin, 54% of the calls that Go's type checker links to local functions are
+- **Correct before complete.** In gin, 93% of the calls that Go's type checker links to local functions are
   confirmed here. Most others are probable. A wrong confirmed edge would mislead; a missing one is reported.
 - **The whole project is resolved again on every run.** One changed file can change the meaning of a call in
   another. This is simple and correct, but it costs time in large repositories.
@@ -119,8 +119,14 @@ A unique name is still not proof. In `cache.save()`, `cache` can be a library ob
 In gin, 34 of 1,525 confirmed edges were wrong.
 
 **How is an interface call handled in Go?**
-The target is chosen at run time. The edge is probable if one method has that name, otherwise the call is
-unresolved with the reason `interface_dispatch`.
+The call certainly refers to the method in the interface, so that edge is confirmed: `interface_method_call`. Each type that
+satisfies the interface may be the one that runs, so its method is probable: `implementing_method`. Go code never says which
+types satisfy an interface. [`matchInterfaces`](../../internal/resolver/gointerfaces.go) compares the names and complete
+signatures of all methods, as the compiler does.
+
+**What are `inherits` and `implements` edges?**
+They join types, not calls. `HtmlReport` inherits `Report`, and `Email` implements `Notifier`. Each resolver returns them from
+`relations`, as in [`declaredBases`](../../internal/resolver/resolver.go).
 
 **Was an error found while testing the new languages?**
 Yes, several. In Rust, `handle.into_service()` was first recorded as a call to the function `handle`, and `.await` kept
@@ -145,9 +151,8 @@ an import by its ending compares all module names, which is the slowest step.
 
 1. In `reports/html.py`, delete the `render` method of `HtmlReport` and put `pass` in the class. Predict the edges
    from `run`, then check.
-2. Append a second type with a `Total` method to `shop/notify.go`:
-   `type Invoice struct{}` and `func (Invoice) Total() int { return 0 }`.
-   Predict what happens to `cart.Total()` in `main.go`.
+2. In `shop/notify.go`, give the `Notify` of `SMS` a second parameter: `Notify(message string, loud bool)`. Predict what happens
+   to the edges of `SMS` and of `Announce`.
 3. In `guess`, return `confirmed` instead of `probable`. Predict which tests fail, then run
    `go test ./internal/indexer` (see [Running the tests](../../README.md#running-the-tests)). Undo the change.
 
@@ -162,12 +167,10 @@ caller. (4) The type allows any implementation, also one outside this repository
 **Exercise 1.** Nothing overrides `render` any more. `run` to `render` is one confirmed edge,
 `same_class_call`.
 
-**Exercise 2.** Two methods have the name, so the guess is gone. The call is unresolved,
-`unknown_receiver_type`, and there is no edge. The impact of `Cart.Total` changes to "possible" with one
-unresolved call.
+**Exercise 2.** `SMS` no longer has the method that `Notifier` asks for. Its `implements` edge and the probable edge from
+`Announce` disappear. Those of `Email` stay.
 
-**Exercise 3.** `TestPythonCallResolution` and `TestGoCallResolution` fail, for example in the case
-`receiver_shadowed_inside_the_method`.
+**Exercise 3.** `TestPythonCallResolution` and `TestGoAcrossFiles` fail, for example in the case `rebound_self`.
 
 **Exercise 4.** Nothing changes: both stay confirmed, `same_file_call`, because each file sees its own definition. A real
 linker would refuse the program, since it now has two functions `rate`. RepoMind does not link, so it cannot notice.

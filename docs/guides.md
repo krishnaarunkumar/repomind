@@ -44,7 +44,7 @@ see its functions, the first sentence of their comments, and how often they are 
 ## Read the graph
 
 Choose a focus symbol and a depth. Solid blue lines are confirmed calls, dashed amber lines are probable
-ones. Without a focus symbol, the graph shows the most connected symbols.
+ones. Green lines with an open arrow point to the type that is extended or implemented. Without a focus symbol, the graph shows the most connected symbols.
 
 ## Analyse impact
 
@@ -56,8 +56,20 @@ what it relies on. Read the whole report:
 3. **Runs when a file loads** lists calls outside any function.
 4. **Calls that may reach this** could not be resolved. Check them by hand.
 5. **Probable paths** depend on at least one likely match.
+6. **Related tests** are the tests from which calls lead to the symbol. Run the nearest first.
 
 "No callers detected" does not mean that the change is safe.
+
+## See what a change touches
+
+Save your edits, choose **Re-index**, and open **Changes**. It compares your files with the last commit, also before you
+commit them. Choose an older commit on the left to include everything since then.
+
+Read it from left to right: changed files, the functions in them, the code that uses those, and the tests that lead to
+them. The yellow box says what is missing from the answer. The arrow next to a file shows which files often changed in the
+same commits, which is a habit and no proof that they depend on each other.
+
+For a repository on GitHub, the indexed commit is compared with an earlier one.
 
 ## Use the API
 
@@ -73,6 +85,8 @@ curl -X POST $api/1/index -H "$json" -d '{"mode":"full"}'
 curl $api/1/index-status
 curl "$api/1/search?q=OpenStore"
 curl -X POST $api/1/impact -H "$json" -d '{"symbol":"sym_...","direction":"downstream","depth":5}'
+curl -X POST $api/1/changes -H "$json" -d '{"base":"main"}'
+curl "$api/1/history?path=src/app.py"
 ```
 
 A symbol ID stays the same between runs while the symbol keeps its file, name and kind.

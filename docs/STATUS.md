@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-26, after Milestone 3. **Works** means it was run and checked.
+Last updated 2026-12-26, after Milestone 4. **Works** means it was run and checked.
 **Partial** names what is missing. Everything else is planned and has no code.
 
 | Feature | Status | Notes |
@@ -17,16 +17,19 @@ Last updated 2026-12-26, after Milestone 3. **Works** means it was run and check
 | Java analysis | Works | Generated code (Lombok), method references and framework wiring are not followed |
 | C and C++ analysis | Works | Build settings are not read, so code behind some `#if` lines is skipped or read as another platform would |
 | Rust analysis | Works | No type checker, so more calls stay unresolved than in Java or C++. Code that macros generate is not seen. Accuracy was checked by reading and by argument counts, not yet against a compiler |
-| Dependency graph | Partial | Calls and imports. The screens do not show inheritance yet |
+| Dependency graph | Partial | Calls, imports, inheritance. Uses of a type in fields and parameters are not recorded. The city does not show inheritance |
 | Inheritance and interfaces | Works | For all languages. A base from a library is not shown |
-| Change impact | Partial | Symbols, base types and the tests that lead to them. Git changes: M4 |
+| Change impact | Partial | Symbols, base types and changes since a commit. Uses of a type and lines outside functions are not traced |
+| Related tests | Works | Tests from which calls lead to the code. No coverage is measured |
+| Git changes | Works | Local repositories, with edits that are not committed. GitHub comparisons were tested with a pretended GitHub only |
+| Git history | Partial | The newest 1,000 commits locally, 100 from GitHub: timeline, most changed, changed together. History of a single function: planned |
 | Search | Partial | Names and full text. Search by meaning: M5 |
 | Context packs with a token budget | Planned, M5 | |
 | AI provider | Planned, M5 | No provider is configured and no code leaves the server |
 | MCP server and connector | Planned, M6 | |
 | REST API | Works | For the features above; checked against `openapi.yaml` |
 | City view | Works | Folders, the files inside them, and their links; draws the 49 largest. Checked in Firefox only |
-| Dashboard | Partial | Repositories, city, symbols, graph, impact. Other screens: M7 |
+| Dashboard | Partial | Repositories, city, symbols, graph, impact, changes. Other screens: M7 |
 | Analysis sandbox | Works | On Linux. Limits are in [SANDBOX.md](SANDBOX.md) |
 | Docker Compose on Linux | Works | |
 | Docker Compose on Windows | Untested | Needs a Windows machine; final check in M8 |
@@ -41,7 +44,10 @@ Last updated 2026-12-26, after Milestone 3. **Works** means it was run and check
 - A Go name that is declared once for each system is only probable.
 - If the analyzer stops during a run, the job fails and must be started again. The previous index
   stays available.
-- Impact reports load the whole graph each time. On gin (92 files) one took about 0.65 seconds.
+- Impact reports load the whole graph each time. A comparison of gin (105 files) took about 0.2 seconds.
+- Functions that a change removed are listed only when the base commit was indexed without other edits.
+- Changes since a commit look at source files only, not at settings or documents.
+- Repositories with SHA-256 names or with objects stored elsewhere have no history and no comparison.
 - An index shows the current commit even when files have uncommitted changes.
 - Inside a folder, Go files are linked by calls only.
 - The city links folders by imports and calls. It counts test files like any other file.

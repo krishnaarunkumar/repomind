@@ -243,6 +243,10 @@ func TestLines(t *testing.T) {
 	if h := Lines([]byte(a), []byte("f {\n x\n}\n\nnew {\n x\n}\n\ng {\n x\n}\n")); len(h) != 1 || h[0].NewCount != 4 || h[0].New != 4 && h[0].New != 5 {
 		t.Fatalf("a new function: %v", h)
 	}
+	// Both functions begin with the same line.
+	if h := Lines([]byte(a), []byte("f {\n x\n}\n\ng {\n y\n}\n\ng {\n x\n}\n")); len(h) != 1 || h[0].NewCount != 4 || h[0].New != 5 {
+		t.Fatalf("a new function that begins like the next one: %v", h)
+	}
 	if h := Lines([]byte(a), []byte("f {\n x\n}\n")); len(h) != 1 || h[0].Old != 4 || h[0].OldCount != 4 {
 		t.Fatalf("a removed function: %v", h)
 	}

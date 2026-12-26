@@ -36,6 +36,7 @@ flowchart LR
 - [`AppShell`](../../web/src/components/layout/AppShell.tsx) is the frame: top bar and command palette.
 - [`CityPage`](../../web/src/pages/CityPage.tsx) shows the folders of a repository as buildings, or the files inside one folder.
   Both use [`CityView`](../../web/src/city/CityView.tsx).
+- [`ChangesPage`](../../web/src/pages/ChangesPage.tsx) shows what changed since a commit ([module 9](09-git-changes.md)).
 - [`ImpactOutcomeNotice`](../../web/src/components/impact/ImpactEvidence.tsx) shows the outcome and its limits.
 
 ## Walkthrough: `POST /repositories/1/index`
@@ -81,8 +82,8 @@ down after the job. Then open an address with an error:
   to your own computer only. [Module 8](08-accounts-and-github.md) covers accounts.
 - **A ripple over folders is too wide.** If one function in a folder uses another folder, the whole folder counts. The
   impact report works on single functions.
-- **Links between Go files are incomplete.** Calls on a type from another file are often only probable, and files that share
-  just a type show no link. "None found" does not mean unused.
+- **The city shows imports and calls only.** Go files that share just a type show no link, and inheritance is drawn in the graph,
+  not here. "None found" does not mean unused.
 - **Old styles remain.** Pages from the prototype use `styles.css`; new parts use Tailwind.
 - **The dashboard has no automated tests.** It was checked by looking at screenshots.
 - **The dashboard shows only the current revision**, although the API can read older ones.

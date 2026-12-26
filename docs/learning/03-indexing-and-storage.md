@@ -14,12 +14,14 @@ photograph, and readers move from the old one to the new one at once.
 
 1. Scan the files and read the current commit with [`headCommit`](../../internal/indexer/head.go).
 2. Compute a [`cacheKey`](../../internal/indexer/indexer.go) per file from its language, analyzer version, module
-   path, file path and content hash. Files with a cached result are not parsed again.
+   path, file path and content hash, and the files around it for Go, C and C++. Files with a cached result are not parsed again.
 3. Parse the others in the sandbox with several workers in parallel, in
    [`analyse`](../../internal/indexer/indexer.go).
 4. [`assemble`](../../internal/indexer/assemble.go) numbers the records and connects methods to their types.
 5. Resolve calls ([module 2](02-resolution.md)).
-6. [`SaveSnapshot`](../../internal/store/postgres/snapshots.go) writes everything in one transaction.
+6. [`SaveSnapshot`](../../internal/store/postgres/snapshots.go) writes everything in one transaction. Then `ANALYZE` counts the
+   rows, so that PostgreSQL chooses fast ways to read them.
+7. [`saveHistory`](../../internal/jobs/history.go) stores the newest commits ([module 9](09-git-changes.md)).
 
 ### The job queue
 
@@ -54,8 +56,9 @@ kind, qualified name and position among equal names.
 
 You change `shop/cart.go` and re-index the example:
 
-1. Five files are hashed. Four keys are in the cache, one is not.
-2. One file is parsed. The job shows `changed_files: 1`.
+1. Six files are hashed. The Python files are in the cache. The three files of the package `shop` and `main.go`, which imports it,
+   have new keys, because a changed type could change their meaning.
+2. Four files are parsed. The job shows `changed_files: 4`. An edit of a Python file would give 1.
 3. All calls are resolved again, because the change could affect other files.
 4. A new revision is written, and `current_revision_id` points to it.
 5. The old revision had the same commit, so it is removed.
@@ -101,6 +104,10 @@ PostgreSQL rolls the transaction back. `TestFailedSnapshotLeavesTheCurrentOne` c
 
 **Why hash symbols instead of using database numbers?**
 Numbers change in every revision. A link to a symbol should keep working.
+
+**Why was a report slow right after indexing?**
+Without statistics, PostgreSQL expected one row where there were thousands, and compared all with all. The same query on gin
+took 2 seconds before `ANALYZE` was added, and 0.2 seconds after.
 
 **Why not a graph database?**
 Storage is a list of edges, and RepoMind loads one revision and searches it in memory. A graph database would be a second

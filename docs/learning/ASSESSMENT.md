@@ -31,6 +31,7 @@ to repeat.
 | 6 | Add a field to a response, starting with the contract |
 | 7 | Run two workers and show that a job runs once |
 | 8 | Let positive answers about access count for one minute instead of five, and show it |
+| 9 | Recognise one more name as a test file |
 
 Do not commit these unless the team wants them.
 
@@ -46,6 +47,7 @@ Do not commit these unless the team wants them.
 | 6 API and dashboard | | |
 | 7 Deployment | | |
 | 8 Accounts and GitHub | | |
+| 9 Git changes and tests | | |
 
 ## Results
 
