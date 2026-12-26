@@ -121,6 +121,9 @@ func (s *Server) Router() *gin.Engine {
 	repo.GET("/symbols", s.listSymbols)
 	repo.GET("/symbols/:symbol", s.getSymbol)
 	repo.GET("/graph", s.getGraph)
+	repo.GET("/files", s.getFiles)
+	repo.GET("/files/evidence", s.getFileEvidence)
+	repo.GET("/files/symbols", s.getFileSymbols)
 	repo.GET("/folders", s.getFolders)
 	repo.GET("/folders/evidence", s.getFolderEvidence)
 	repo.POST("/impact", s.analyseImpact)
@@ -308,6 +311,27 @@ func (s *Server) getFolders(c *gin.Context) {
 	if t, ok := target(c); ok {
 		folders, err := s.service.Folders(c.Request.Context(), t)
 		s.respond(c, http.StatusOK, folders, err)
+	}
+}
+
+func (s *Server) getFiles(c *gin.Context) {
+	if t, ok := target(c); ok {
+		files, err := s.service.Files(c.Request.Context(), t, c.Query("folder"))
+		s.respond(c, http.StatusOK, files, err)
+	}
+}
+
+func (s *Server) getFileEvidence(c *gin.Context) {
+	if t, ok := target(c); ok {
+		evidence, err := s.service.FileEvidence(c.Request.Context(), t, c.Query("source"), c.Query("target"))
+		s.respond(c, http.StatusOK, evidence, err)
+	}
+}
+
+func (s *Server) getFileSymbols(c *gin.Context) {
+	if t, ok := target(c); ok {
+		symbols, err := s.service.FileSymbols(c.Request.Context(), t, c.Query("path"))
+		s.respond(c, http.StatusOK, symbols, err)
 	}
 }
 

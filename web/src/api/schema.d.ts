@@ -371,6 +371,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the files directly inside a folder and the links between them
+         * @description A Go import names a package and not a file, so it is not counted here.
+         */
+        get: operations["getFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{id}/files/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the imports and calls that link two files
+         * @description Confirmed evidence comes first. At most 200 are returned.
+         */
+        get: operations["getFileEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{id}/files/symbols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List what a file declares, in the order of the file
+         * @description At most 500 are returned.
+         */
+        get: operations["getFileSymbols"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repositories/{id}/folders": {
         parameters: {
             query?: never;
@@ -673,7 +739,7 @@ export interface components {
             types: number;
             languages: string[];
         };
-        /** @description The source folder uses the target folder. A link with only probable calls is a guess */
+        /** @description The source uses the target. Both are folders, or both are files. A link with only probable calls is a guess */
         FolderLink: {
             source: string;
             target: string;
@@ -684,6 +750,33 @@ export interface components {
         FolderMap: {
             folders: components["schemas"]["Folder"][];
             links: components["schemas"]["FolderLink"][];
+        };
+        SourceFile: {
+            path: string;
+            language: string;
+            /** @description False when the file could not be analysed. Its symbols and calls are then missing. */
+            parsed: boolean;
+            lines: number;
+            functions: number;
+            types: number;
+            /** @description Files anywhere in the repository with a confirmed call or import of this one */
+            users: number;
+            /** @description Those of them that are in another folder */
+            outside_users: number;
+        };
+        FileMap: {
+            files: components["schemas"]["SourceFile"][];
+            links: components["schemas"]["FolderLink"][];
+        };
+        FileSymbol: {
+            symbol: components["schemas"]["Symbol"];
+            /** @description Calls to this symbol from anywhere in the repository, without its calls to itself */
+            confirmed_calls: number;
+            probable_calls: number;
+        };
+        FileSymbols: {
+            symbols: components["schemas"]["FileSymbol"][];
+            total: number;
         };
         /** @description One import or call. For an import, callee is the imported file and callee_id is empty */
         FolderUse: {
@@ -1371,6 +1464,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphData"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getFiles: {
+        parameters: {
+            query: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+                /** @description Path of the folder. Empty for the repository root */
+                folder: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileMap"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getFileEvidence: {
+        parameters: {
+            query: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+                /** @description Path of the file that uses the other one */
+                source: string;
+                /** @description Path of the file that is used */
+                target: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderEvidence"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getFileSymbols: {
+        parameters: {
+            query: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+                /** @description Path of the file */
+                path: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSymbols"];
                 };
             };
             400: components["responses"]["Error"];

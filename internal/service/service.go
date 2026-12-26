@@ -450,6 +450,47 @@ func (s *Service) FolderEvidence(ctx context.Context, t Target, source, target s
 	return s.store.FolderEvidence(ctx, rev.ID, source, target, maxFolderUses)
 }
 
+// Files lists the files directly inside a folder and the links between them.
+func (s *Service) Files(ctx context.Context, t Target, folder string) (domain.FileMap, error) {
+	rev, err := s.revision(ctx, t)
+	if err != nil {
+		return domain.FileMap{}, err
+	}
+	files, err := s.store.FileMap(ctx, rev.ID, folder)
+	if err == nil && len(files.Files) == 0 {
+		return files, &Error{KindNotFound, "folder_not_found", "this revision has no such folder with source files"}
+	}
+	return files, err
+}
+
+// FileEvidence lists the imports and calls that make source use target.
+func (s *Service) FileEvidence(ctx context.Context, t Target, source, target string) (domain.FolderEvidence, error) {
+	if source == target {
+		return domain.FolderEvidence{}, invalid("invalid_files", "source and target must be two different files")
+	}
+	rev, err := s.revision(ctx, t)
+	if err != nil {
+		return domain.FolderEvidence{}, err
+	}
+	return s.store.FileEvidence(ctx, rev.ID, source, target, maxFolderUses)
+}
+
+const maxFileSymbols = 500
+
+// FileSymbols lists what a file declares. A file without declarations gives an
+// empty list, and an unknown file is an error.
+func (s *Service) FileSymbols(ctx context.Context, t Target, path string) (domain.FileSymbols, error) {
+	rev, err := s.revision(ctx, t)
+	if err != nil {
+		return domain.FileSymbols{}, err
+	}
+	found, err := s.store.FileSymbols(ctx, rev.ID, path, maxFileSymbols)
+	if errors.Is(err, domain.ErrNotFound) {
+		return found, &Error{KindNotFound, "file_not_found", "this revision has no such file"}
+	}
+	return found, err
+}
+
 type ImpactQuery struct {
 	Symbol    string
 	Direction string

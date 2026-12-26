@@ -585,6 +585,114 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/files:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getFiles
+      summary: Get the files directly inside a folder and the links between them
+      description: A Go import names a package and not a file, so it is not counted here.
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+        - name: folder
+          in: query
+          required: true
+          description: Path of the folder. Empty for the repository root
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileMap"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/files/evidence:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getFileEvidence
+      summary: List the imports and calls that link two files
+      description: Confirmed evidence comes first. At most 200 are returned.
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+        - name: source
+          in: query
+          required: true
+          description: Path of the file that uses the other one
+          schema:
+            type: string
+        - name: target
+          in: query
+          required: true
+          description: Path of the file that is used
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderEvidence"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/files/symbols:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getFileSymbols
+      summary: List what a file declares, in the order of the file
+      description: At most 500 are returned.
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+        - name: path
+          in: query
+          required: true
+          description: Path of the file
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileSymbols"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/folders:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -1204,7 +1312,7 @@ components:
             type: string
     FolderLink:
       type: object
-      description: The source folder uses the target folder. A link with only probable calls is a guess
+      description: The source uses the target. Both are folders, or both are files. A link with only probable calls is a guess
       required: [source, target, imports, confirmed_calls, probable_calls]
       properties:
         source:
@@ -1229,6 +1337,62 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FolderLink"
+    SourceFile:
+      type: object
+      required: [path, language, parsed, lines, functions, types, users, outside_users]
+      properties:
+        path:
+          type: string
+        language:
+          type: string
+        parsed:
+          type: boolean
+          description: False when the file could not be analysed. Its symbols and calls are then missing.
+        lines:
+          type: integer
+        functions:
+          type: integer
+        types:
+          type: integer
+        users:
+          type: integer
+          description: Files anywhere in the repository with a confirmed call or import of this one
+        outside_users:
+          type: integer
+          description: Those of them that are in another folder
+    FileMap:
+      type: object
+      required: [files, links]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceFile"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/FolderLink"
+    FileSymbol:
+      type: object
+      required: [symbol, confirmed_calls, probable_calls]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        confirmed_calls:
+          type: integer
+          description: Calls to this symbol from anywhere in the repository, without its calls to itself
+        probable_calls:
+          type: integer
+    FileSymbols:
+      type: object
+      required: [symbols, total]
+      properties:
+        symbols:
+          type: array
+          items:
+            $ref: "#/components/schemas/FileSymbol"
+        total:
+          type: integer
     FolderUse:
       type: object
       description: One import or call. For an import, callee is the imported file and callee_id is empty

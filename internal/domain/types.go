@@ -461,7 +461,8 @@ type Folder struct {
 	Languages []string `json:"languages"`
 }
 
-// FolderLink says that code in Source uses code in Target. When both Imports
+// FolderLink says that code in Source uses code in Target. Both are folders, or
+// both are files. When both Imports
 // and ConfirmedCalls are zero the link is only a guess.
 type FolderLink struct {
 	Source         string `json:"source"`
@@ -476,7 +477,37 @@ type FolderMap struct {
 	Links   []FolderLink `json:"links"`
 }
 
-// FolderUse is one import or call between two folders.
+// SourceFile is one file in the view of a folder. Users counts the files with a
+// confirmed use of it, and OutsideUsers those in other folders.
+type SourceFile struct {
+	Path         string `json:"path"`
+	Language     string `json:"language"`
+	Parsed       bool   `json:"parsed"`
+	Lines        int    `json:"lines"`
+	Functions    int    `json:"functions"`
+	Types        int    `json:"types"`
+	Users        int    `json:"users"`
+	OutsideUsers int    `json:"outside_users"`
+}
+
+type FileMap struct {
+	Files []SourceFile `json:"files"`
+	Links []FolderLink `json:"links"`
+}
+
+// FileSymbol is a declaration and how often it is called.
+type FileSymbol struct {
+	Symbol         Symbol `json:"symbol"`
+	ConfirmedCalls int    `json:"confirmed_calls"`
+	ProbableCalls  int    `json:"probable_calls"`
+}
+
+type FileSymbols struct {
+	Symbols []FileSymbol `json:"symbols"`
+	Total   int          `json:"total"`
+}
+
+// FolderUse is one import or call between two folders or two files.
 type FolderUse struct {
 	Kind       RelationKind `json:"kind"`
 	Confidence Confidence   `json:"confidence"`

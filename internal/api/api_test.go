@@ -249,6 +249,23 @@ func TestAPIRoutes(t *testing.T) {
 		t.Fatalf("graph: code=%d body=%+v", code, graphData)
 	}
 
+	filesURL := fmt.Sprintf("%s/api/v1/repositories/%d/files", ts.URL, repo.ID)
+	var files domain.FileMap
+	if code := doJSON(t, http.MethodGet, filesURL+"?folder=", nil, &files); code != http.StatusOK || len(files.Files) != 2 || files.Links == nil {
+		t.Fatalf("files: code=%d body=%+v", code, files)
+	}
+	var inside domain.FileSymbols
+	if code := doJSON(t, http.MethodGet, filesURL+"/symbols?path="+files.Files[0].Path, nil, &inside); code != http.StatusOK || len(inside.Symbols) == 0 {
+		t.Fatalf("file symbols: code=%d body=%+v", code, inside)
+	}
+	if code := doJSON(t, http.MethodGet, filesURL+"/evidence?source=a&target=b", nil, nil); code != http.StatusOK {
+		t.Fatalf("file evidence: code=%d", code)
+	}
+	for path, want := range map[string]string{"?folder=nope": "folder_not_found", "/symbols?path=nope": "file_not_found", "/evidence?source=a&target=a": "invalid_files"} {
+		if code := doJSON(t, http.MethodGet, filesURL+path, nil, &errEnv); code < 400 || errEnv.Error.Code != want {
+			t.Fatalf("%s: code=%d body=%+v", path, code, errEnv)
+		}
+	}
 	foldersURL := fmt.Sprintf("%s/api/v1/repositories/%d/folders", ts.URL, repo.ID)
 	var folders domain.FolderMap
 	if code := doJSON(t, http.MethodGet, foldersURL, nil, &folders); code != http.StatusOK || len(folders.Folders) != 1 || folders.Folders[0].Files != 2 || folders.Links == nil {
