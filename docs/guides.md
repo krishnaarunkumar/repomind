@@ -71,6 +71,16 @@ same commits, which is a habit and no proof that they depend on each other.
 
 For a repository on GitHub, the indexed commit is compared with an earlier one.
 
+## Prepare context for an AI agent
+
+Open **Context**, describe the task, choose a size and press **Pack the context**. **Copy for an agent** puts the result on the clipboard.
+
+- Use words that could be in the code. The list of words shows which were found.
+- If you know a function that matters, choose it under **Start from**.
+- Read **What is missing** before you rely on the pack.
+
+[Search by meaning](MEANING.md) can also find code that uses other words. It is off, because it sends code to another company.
+
 ## Use the API
 
 `openapi.yaml` describes every endpoint. These examples work on a server without accounts; there are no API
@@ -87,6 +97,7 @@ curl "$api/1/search?q=OpenStore"
 curl -X POST $api/1/impact -H "$json" -d '{"symbol":"sym_...","direction":"downstream","depth":5}'
 curl -X POST $api/1/changes -H "$json" -d '{"base":"main"}'
 curl "$api/1/history?path=src/app.py"
+curl -X POST $api/1/context -H "$json" -d '{"task":"Add rate limiting to the login","token_budget":8000}'
 ```
 
 A symbol ID stays the same between runs while the symbol keeps its file, name and kind.

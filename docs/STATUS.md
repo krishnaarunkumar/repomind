@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-26, after Milestone 4. **Works** means it was run and checked.
+Last updated 2026-12-26, during Milestone 5. **Works** means it was run and checked.
 **Partial** names what is missing. Everything else is planned and has no code.
 
 | Feature | Status | Notes |
@@ -23,9 +23,10 @@ Last updated 2026-12-26, after Milestone 4. **Works** means it was run and check
 | Related tests | Works | Tests from which calls lead to the code. No coverage is measured |
 | Git changes | Works | Local repositories, with edits that are not committed. GitHub comparisons were tested with a pretended GitHub only |
 | Git history | Partial | The newest 1,000 commits locally, 100 from GitHub: timeline, most changed, changed together. History of a single function: planned |
-| Search | Partial | Names and full text. Search by meaning: M5 |
+| Search | Partial | Names and full text. Context packs also look inside the code |
 | Context packs with a token budget | Works | Chooses code by words and relationships, without AI. Tokens are estimated |
-| AI provider | Planned, M5 | No provider is configured and no code leaves the server |
+| Search by meaning | Partial | Off by default. Tested with a stand-in for Voyage AI, not with the real service. See [MEANING.md](MEANING.md) |
+| Explanations by a language model | Planned | None is used, and no code is sent to one |
 | MCP server and connector | Planned, M6 | |
 | REST API | Works | For the features above; checked against `openapi.yaml` |
 | City view | Works | Folders, the files inside them, and their links; draws the 49 largest. Checked in Firefox only |

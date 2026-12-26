@@ -43,6 +43,11 @@ The worker downloads GitHub's archive of one commit and unpacks it outside the a
 - Connections go to GitHub only, also after a redirect.
 - The files are deleted after the job. If the worker is killed, a later start deletes them.
 
+## What leaves the server
+
+No code, unless the owner of a repository turns on search by meaning. Then it goes to Voyage AI. See
+[MEANING.md](MEANING.md).
+
 ## Checked
 
 On Linux on 2026-12-26, with both kinds of isolation:

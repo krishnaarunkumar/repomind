@@ -80,7 +80,7 @@ file level, by `var Default`, which runs when the package loads.
   about 0.2 seconds on our development computer. Much larger repositories will need a cache or narrower queries.
 - **Uses of a type are not followed.** A function that only has a type as a parameter does not appear when the type changes.
 - **Limits:** depth 12 and 1,000 symbols. The report says when it was cut off.
-- **Search is by letters, not by meaning.** "authentication" does not find `login`. That is planned.
+- **Search is by letters, not by meaning.** "authentication" does not find `login`. [Context packs](10-context-packs.md) know some such pairs.
 - **Unresolved calls are matched by name**, so the list can include calls that have nothing to do with the target.
 
 ## Questions faculty may ask

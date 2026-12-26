@@ -19,6 +19,7 @@ Reading these pages does not show that someone understands a module. That is che
 | 7 | [Deployment](07-deployment.md) | `Dockerfile`, `compose.yaml` | 4 |
 | 8 | [Accounts and GitHub](08-accounts-and-github.md) | `github`, `service/accounts.go`, `api/auth.go` | 3, 6 |
 | 9 | [Git changes and tests](09-git-changes.md) | `gitread`, `service/changes.go`, `graph/tests.go` | 5 |
+| 10 | [Context packs](10-context-packs.md) | `contextpack`, `words`, `embed` | 5, 9 |
 
 Every member should know this page and the basics of all modules. The owner of a module should also be
 able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](ASSESSMENT.md).
@@ -30,6 +31,7 @@ able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](A
 | 2: accounts, workspaces, GitHub repositories | 8 |
 | 3: JavaScript, TypeScript, Java, C, C++ and Rust | 1, 2, and changes in 4 and 7 |
 | 4: Go across files, inheritance, related tests, Git | 9, and changes in 1, 2, 3 and 5 |
+| 5: context packs, search by meaning (not finished) | 10 |
 
 ## The idea in one minute
 
@@ -147,8 +149,8 @@ of. RepoMind works on code that does not build, covers several languages with on
 could not resolve. It is less complete than a full compiler for a single language.
 
 **Does it use AI?**
-Not today. Everything that exists is deterministic: the same files give the same result. AI is planned for
-semantic search and is meant to stay optional.
+Not unless you turn it on. Everything else is deterministic: the same files give the same result. Search by meaning uses an embedding
+model of another company. It is off by default, and has not been tried with the real service yet.
 
 **Does it reduce the tokens an agent uses?**
 That is the goal, but nobody has measured it here yet. The benchmark is planned for Milestone 8. Do not

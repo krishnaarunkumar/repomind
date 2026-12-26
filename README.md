@@ -3,8 +3,8 @@
 Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and dependencies of a
 repository, records the evidence for each relationship, and reports what a change may affect.
 
-It is being built towards a hosted service that gives agents small, evidence-backed context for a
-task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript, TypeScript, Java, C, C++ and Rust repositories from GitHub or a local disk and shows
+It packs the code that matters for a task into a small, evidence-backed context for an agent. Agents cannot connect to it by
+themselves yet; you copy the pack. It indexes Go, Python, JavaScript, TypeScript, Java, C, C++ and Rust repositories from GitHub or a local disk and shows
 the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
 partial and what is planned.
 

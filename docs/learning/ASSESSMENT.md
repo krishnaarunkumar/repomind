@@ -32,6 +32,7 @@ to repeat.
 | 7 | Run two workers and show that a job runs once |
 | 8 | Let positive answers about access count for one minute instead of five, and show it |
 | 9 | Recognise one more name as a test file |
+| 10 | Add a group of related words, with a test that needs it |
 
 Do not commit these unless the team wants them.
 
@@ -48,6 +49,7 @@ Do not commit these unless the team wants them.
 | 7 Deployment | | |
 | 8 Accounts and GitHub | | |
 | 9 Git changes and tests | | |
+| 10 Context packs | | |
 
 ## Results
 

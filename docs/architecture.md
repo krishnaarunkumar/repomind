@@ -30,6 +30,8 @@ browser ──> api ──> service ──> PostgreSQL <── worker ──> an
 - `internal/resolver`: turns calls and imports into relationships.
 - `internal/indexer`: runs the steps below.
 - `internal/jobs`: takes jobs from the queue.
+- `internal/contextpack`, `internal/words`: choose code for a task. `internal/embed` talks to the embedding service.
+- `internal/gitread`: reads Git data without Git.
 - `internal/graph`, `internal/search`: impact, graph views and ranking. Links between folders are
   counted in SQL, in `internal/store/postgres/folders.go`.
 - `internal/store/postgres`: all SQL.
@@ -194,6 +196,38 @@ declares once for each of two builds, so they are probable.
   not be linked. `file_scope_callers` lists calls made while a file loads.
 - Shortest paths are deterministic; neighbor ordering breaks ties by file, line, and symbol ID.
 - Traversal is capped by depth (max 12) and scanned nodes, with a `truncated` flag.
+
+## Context packs
+
+A pack is chosen by rules, without a language model ([decision 0007](decisions/0007-context-packs.md)).
+
+1. The words of the task are reduced to stems. Common words are dropped, and a few groups of related words are added with less weight.
+2. Every symbol gets points for words in its name, path, signature, comment and code. Rare words count more. Lines outside symbols compete
+   as one entry for each file.
+3. The best 14 matches pass a share of their points along calls and base types, less when the relationship is only probable. Files that
+   often changed together with a match help a little.
+4. Code is added from the best match down, at most 78% of the budget and 30% of that for one piece. Long pieces are shown in parts.
+   Tests, connected code and commits follow. What did not fit is listed.
+
+Tokens are estimated as one for three characters, and the text never exceeds the budget by this count.
+
+### How good the choice is
+
+Measured on 2026-12-26 by replaying commits. The task was the first line of the commit message, the code was the state before the commit, the
+budget 8,000 tokens. Counted are the source files, without tests, that the author modified.
+
+| Project | Commits | Changed files in the pack | Plain search, same number of files |
+| --- | --- | --- | --- |
+| click (Python) | 20 | 92% | 50% |
+| Hono (TypeScript) | 20 | 85% | 48% |
+| gin (Go) | 20 | 83% | 54% |
+| Gson (Java) | 20 | 72% | 25% |
+
+In 62 of the 80 commits every changed file was in the pack, in 11 none was. These commits were not used to set the weights. Left out were commits
+with fewer than four words, with more than five changed files, and about versions, documents or formatting. Plain search is RepoMind's own symbol
+search with the same words.
+
+This shows that the right files are usually found. It does not show that an agent works better or uses fewer tokens; that is for the benchmark.
 
 ## Security properties
 
