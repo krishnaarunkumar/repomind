@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-26, after Milestone 2. **Works** means it was run and checked.
+Last updated 2026-12-26, after Milestone 3. **Works** means it was run and checked.
 **Partial** names what is missing. Everything else is planned and has no code.
 
 | Feature | Status | Notes |
@@ -16,7 +16,7 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
 | JavaScript and TypeScript analysis | Works | Functions that are passed on, such as event handlers, are not followed |
 | Java analysis | Works | Generated code (Lombok), method references and framework wiring are not followed |
 | C and C++ analysis | Works | Build settings are not read, so code behind some `#if` lines is skipped or read as another platform would |
-| Rust analysis | Planned, M3 | |
+| Rust analysis | Works | No type checker, so more calls stay unresolved than in Java or C++. Code that macros generate is not seen. Accuracy was checked by reading and by argument counts, not yet against a compiler |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
 | Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |

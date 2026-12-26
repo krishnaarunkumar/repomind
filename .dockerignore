@@ -11,6 +11,8 @@
 analyzers/java/lib
 analyzers/java/runtime
 analyzers/cpp/lib
+analyzers/rust/analyzer
+analyzers/rust/target
 **/__pycache__
 web/node_modules
 web/dist

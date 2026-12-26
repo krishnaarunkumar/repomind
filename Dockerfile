@@ -55,12 +55,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends libclang1-19 \
   && cp -L /usr/lib/llvm-19/lib/libclang-19.so.1 /out/cpp/lib/libclang.so \
   && ldd /out/cpp/lib/libclang.so | awk '$3 ~ /^\// && $1 !~ /^lib(c|m|dl|pthread|rt)\.so/ {print $3}' | xargs -I{} cp -L {} /out/cpp/lib/
 
+FROM rust:1.100.1-slim-trixie AS rust
+WORKDIR /src/rust
+COPY analyzers/rust/Cargo.toml analyzers/rust/Cargo.lock ./
+# Dependencies first, so that a change in our code does not build them again.
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release && rm -r src
+COPY analyzers/rust/src/ src/
+RUN touch src/main.rs && cargo build --release --locked && install -D target/release/analyzer /out/rust/analyzer
+
 FROM python:3.14.11-slim-trixie AS analyzer
 # Libraries that the programs below need to start.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
 COPY --from=javascript /out/javascript /app/analyzers/javascript
 COPY --from=java /out/java /app/analyzers/java
+COPY --from=rust /out/rust /app/analyzers/rust
 COPY --from=cpp /out/cpp /app/analyzers/cpp
 COPY analyzers/cpp/analyze.py analyzers/cpp/std.h /app/analyzers/cpp/
 COPY --from=build /out/repomind /app/repomind

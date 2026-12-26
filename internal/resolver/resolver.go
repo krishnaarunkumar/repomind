@@ -15,14 +15,15 @@ import (
 )
 
 type Input struct {
-	ModulePath string
-	Files      []domain.FileMeta
-	Symbols    []domain.Symbol
-	Imports    []domain.ImportRecord
-	Calls      []domain.CallSite
-	Exports    map[int64][]domain.Export
-	Values     map[int64][]domain.Value
-	JSProjects []domain.JSProject
+	ModulePath   string
+	Files        []domain.FileMeta
+	Symbols      []domain.Symbol
+	Imports      []domain.ImportRecord
+	Calls        []domain.CallSite
+	Exports      map[int64][]domain.Export
+	Values       map[int64][]domain.Value
+	JSProjects   []domain.JSProject
+	RustPackages []domain.RustPackage
 }
 
 type Resolver interface {
@@ -97,6 +98,7 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 		"javascript": js,
 		"typescript": js,
 		"java":       newJavaResolver(input),
+		"rust":       newRustResolver(input),
 		"c":          clang,
 		"cpp":        clang,
 	}

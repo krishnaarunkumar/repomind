@@ -30,6 +30,8 @@ analyzers:
 	npm --prefix analyzers/javascript ci --ignore-scripts --no-audit --no-fund
 	docker build --target java -t repomind-java-tools .
 	docker build --target cpp -t repomind-cpp-tools .
+	docker build --target rust -t repomind-rust-tools .
 	rm -rf analyzers/java/lib analyzers/java/runtime analyzers/cpp/lib
 	id=$$(docker create repomind-java-tools) && docker cp -q $$id:/out/java/. analyzers/java/ && docker rm $$id
 	id=$$(docker create repomind-cpp-tools) && docker cp -q $$id:/out/cpp/. analyzers/cpp/ && docker rm $$id
+	id=$$(docker create repomind-rust-tools) && docker cp -q $$id:/out/rust/. analyzers/rust/ && docker rm $$id

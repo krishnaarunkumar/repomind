@@ -22,6 +22,7 @@ import (
 	"repomind/internal/analyzer/java"
 	"repomind/internal/analyzer/javascript"
 	"repomind/internal/analyzer/python"
+	"repomind/internal/analyzer/rust"
 	"repomind/internal/domain"
 	"repomind/internal/indexer"
 	"repomind/internal/jobs"
@@ -85,7 +86,7 @@ func Registry() *analyzer.Registry {
 		_, file, _, _ := runtime.Caller(0)
 		_ = os.Setenv("REPOMIND_ANALYZERS_DIR", filepath.Join(filepath.Dir(file), "../../analyzers"))
 	}
-	return analyzer.NewRegistry(append(append(javascript.New(), clang.New()...), java.New(), golang.New(), python.New())...)
+	return analyzer.NewRegistry(append(append(javascript.New(), clang.New()...), java.New(), rust.New(), golang.New(), python.New())...)
 }
 
 // InProcess runs analyzers without isolation. It exists only for tests, which

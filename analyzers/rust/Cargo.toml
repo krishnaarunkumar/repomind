@@ -1,0 +1,13 @@
+[package]
+name = "analyzer"
+version = "1.0.0"
+edition = "2024"
+publish = false
+description = "Reads Rust files for RepoMind. It never compiles or runs them."
+
+[dependencies]
+ra_ap_syntax = "=0.0.373"
+serde_json = "1"
+
+[profile.release]
+strip = true

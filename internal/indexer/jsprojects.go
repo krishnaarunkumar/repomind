@@ -40,6 +40,9 @@ func readJSProjects(root string, files []string) []domain.JSProject {
 	projects := make(map[string]*domain.JSProject)
 	slices.Sort(files)
 	for _, name := range files {
+		if !isJSConfig(name) {
+			continue
+		}
 		dir := path.Dir(name)
 		if dir == "." {
 			dir = ""

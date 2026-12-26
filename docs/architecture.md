@@ -110,6 +110,21 @@ declaration an identifier that is the same in every file, so a prototype in a he
 - A function with several definitions, as in a repository with several programs, is probable.
 - A `.h` file counts as C++ when it contains C++ syntax.
 
+Rust: only the parser of rust-analyzer is used, because the rest of it runs build scripts and macros. It
+knows no types. It describes each receiver by where it comes from, for example "the field `repo` of `Shop`,
+then the result of `find`, without its error". The resolver builds the module tree from `mod`, `use` and
+`Cargo.toml`, and follows that description through fields, results, aliases and common library types.
+
+- A method called through a trait follows the rule for interfaces in Java. On a known type, its own method
+  wins over one of a trait.
+- Only `.await` gives the value of an `async` function. After `.await` on any other type of the repository,
+  the type is unknown.
+- A call in the input of a macro is confirmed for known macros such as `println!`. For others it is probable,
+  because the macro may change it.
+- A function with a version for each platform is probable.
+- `Cargo.toml` is read line by line for names, paths and dependencies. Unusual TOML layouts are missed, which
+  leaves calls unresolved.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
@@ -123,7 +138,11 @@ For `confirmed` call edges, measured on 2026-12-26:
 | Redis 7.4 (C), LevelDB 1.23 (C++) | Every edge compared with a newer Clang that has the real system headers and include paths | 31,632 of 31,632 correct |
 | cJSON 1.7 (C) | The same | 3,720 of 3,720 correct. 33 more are correct by reading, but the comparison could not see them |
 | fmt 11.1 (C++) | The same | 22,731 of 22,748 correct. 9 differ by a branch of an `#if`, 8 are a wrong constructor in the bundled test library |
+| ripgrep, axum, fd, mini-redis (Rust), December 2026 | More than 200 sampled edges read by hand. For all 13,143 edges to functions and methods, the name, the number of arguments and the form compared with the declaration | All correct. Before that, the comparison found 18 wrong edges with two causes, which were fixed. 717 edges that create an object were only sampled |
 | CPython 3.14 asyncio | 200 random edges read by hand | 196 of 200 correct, then the cause was fixed |
+
+The Rust row is weaker evidence than the rows that use a compiler: a wrong method with the same name and
+number of arguments would pass the comparison, and only reading would find it.
 
 The Go rows were measured after the move to PostgreSQL. Edges that could not be compared are in files
 that the Go toolchain leaves out, such as `testdata`. The Python row is from Milestone 0 and was not

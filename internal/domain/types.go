@@ -139,6 +139,18 @@ type JSProject struct {
 	Paths   map[string][]string
 }
 
+// RustPackage is what a Cargo.toml says about its package.
+type RustPackage struct {
+	Dir  string // The directory of the file, empty for the root.
+	Name string
+	Lib  string // The name of the library in code.
+	// Roots are the files that start a crate and are named in the file. Cargo
+	// finds others by their place.
+	LibPath string
+	Roots   []string
+	Deps    map[string]string // Packages by the name used in code.
+}
+
 // Snapshot holds the records of one revision. IDs are only meaningful inside
 // the snapshot; Symbol.Key is the identity that survives re-indexing.
 type Snapshot struct {

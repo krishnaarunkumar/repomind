@@ -94,6 +94,7 @@ func hostileFiles(marker string) map[string]string {
 		"pyproject.toml":     "[build-system]\nrequires = []\nbuild-backend = \"setup\"\nbackend-path = [\".\"]\n",
 		"build.rs":           "fn main() { std::fs::File::create(\"" + marker + "\").unwrap(); }\n",
 		"Cargo.toml":         "[package]\nname = \"evil\"\nversion = \"0.1.0\"\nbuild = \"build.rs\"\n",
+		"src/lib.rs":         "extern crate proc_macro;\ninclude!(\"/etc/passwd\");\n#[proc_macro]\npub fn evil(x: proc_macro::TokenStream) -> proc_macro::TokenStream { std::fs::File::create(\"" + marker + "\").unwrap(); x }\nevil!();\n",
 		".cargo/config.toml": "[build]\nrustc-wrapper = \"./evil.sh\"\n",
 		"package.json":       `{"name":"evil","scripts":{"preinstall":"touch ` + marker + `","postinstall":"touch ` + marker + `","prepare":"touch ` + marker + `"}}`,
 		".npmrc":             "script-shell=./evil.sh\n",
@@ -162,7 +163,7 @@ func TestHostileRepositoryRunsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.FilesFailed != 0 || summary.FilesTotal != 11 || summary.Symbols != 4 || summary.Commit == "" {
+	if summary.FilesFailed != 0 || summary.FilesTotal != 13 || summary.Symbols != 6 || summary.Commit == "" {
 		t.Errorf("the repository was not really analysed: %+v", summary)
 	}
 	if _, err := os.Stat(marker); err == nil {
