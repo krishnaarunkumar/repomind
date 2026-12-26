@@ -4,11 +4,11 @@ Start the server with the guide for [Linux](DEPLOYMENT-LINUX.md) or [Windows](DE
 
 ## Add and index a repository
 
-On the **Repositories** page, enter the path of a Git repository as the server sees it, for example
-`/repos/my-project`, and choose **Add and index**. The button in the top bar shows progress.
+On the start page, enter the path of a Git repository as the server sees it, for example
+`/repos/my-project`, and choose **Add repository**. The button in the top bar shows progress.
 
 - **Re-index** analyses the files that changed.
-- **Full rebuild** analyses every file.
+- **Rebuild** analyses every file.
 - Removing a repository deletes RepoMind's records. Your files are never changed.
 
 Skipped: symbolic links, empty files, files over 2 MB, hidden directories, and directories such as
@@ -16,8 +16,22 @@ Skipped: symbolic links, empty files, files over 2 MB, hidden directories, and d
 
 ## Find a symbol
 
-Press **Ctrl+K** (or **Cmd+K**) anywhere, or open **Symbols & search**. Search matches names, signatures
+Press **Ctrl+K** (or **Cmd+K**) anywhere, or open **Symbols**. Search matches names, signatures
 and comments. A symbol page shows its callers, callees and imports, each with its confidence.
+
+## Explore the city
+
+Each building is a folder. Taller means more lines of code, and the colour shows how many folders use it.
+Point at a building to see its connections, or select it:
+
+- **Orange** buildings use the selected one. **Blue** ones are used by it. The others sink.
+- The dots on an arc travel the way a change spreads.
+- Select an arc, or a name in the panel, to see the imports and calls behind it.
+- **Show the ripple of a change** follows the links step by step. It shows where to look, not what will
+  break; use impact analysis for exact functions.
+- Dotted arcs are guesses and can be wrong. They are hidden until you include them.
+
+**Escape** returns to the whole city.
 
 ## Read the graph
 

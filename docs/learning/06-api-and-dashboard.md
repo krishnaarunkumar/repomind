@@ -32,7 +32,8 @@ flowchart LR
   [schema.d.ts](../../web/src/api/schema.d.ts), which is generated.
 - [`AppProvider`](../../web/src/AppContext.tsx) keeps the list of repositories and their jobs. It asks every 0.6 seconds while
   a job runs and every 15 seconds otherwise.
-- [`AppShell`](../../web/src/components/layout/AppShell.tsx) is the frame: sidebar, top bar and command palette.
+- [`AppShell`](../../web/src/components/layout/AppShell.tsx) is the frame: top bar and command palette.
+- [`CityPage`](../../web/src/pages/CityPage.tsx) shows the folders of a repository as buildings.
 - [`ImpactOutcomeNotice`](../../web/src/components/impact/ImpactEvidence.tsx) shows the outcome and its limits.
 
 ## Walkthrough: `POST /repositories/1/index`
@@ -43,7 +44,24 @@ flowchart LR
 4. The browser gets the job and polls `index-status`.
 5. When the job ends, `AppProvider` reloads the repositories, and the open page reads the new revision.
 
+## Walkthrough: the city
+
+1. The page asks for `/folders`. [`FolderMap`](../../internal/store/postgres/folders.go) groups the files by directory and
+   counts the imports and calls that cross from one directory to another.
+2. [`buildModel`](../../web/src/city/model.ts) sorts the links by direction. [`isGuess`](../../web/src/city/model.ts) marks a
+   link that has neither an import nor a confirmed call.
+3. [`plan`](../../web/src/city/model.ts) gives every folder a square. The best connected goes first, and each one takes the
+   free square nearest to the folders it is linked to. This is a **greedy** algorithm: quick and good, not perfect.
+4. [`useSprings`](../../web/src/city/useSprings.ts) moves the heights. In each frame a spring pulls a building towards its
+   goal and friction slows it down, so it overshoots a little and settles.
+5. [`ripple`](../../web/src/city/model.ts) is the breadth-first search from [module 5](05-impact-graph-search.md), on folders.
+
+In the example project the root folder uses `shop`, by one import and by confirmed calls. `reports` has no link to
+another folder.
+
 ## Demonstration
+
+Open the city of RepoMind's own code and select `domain`. Show the ripple. Then select an arc and read its evidence.
 
 Open the network tab of the browser's developer tools and re-index. Show the POST request, the polling, and how it slows
 down after the job. Then open an address with an error:
@@ -54,6 +72,8 @@ down after the job. Then open an address with an error:
 - **Polling instead of a live connection.** Simple, and it survives restarts. Progress arrives up to 0.6 seconds late.
 - **There is no sign-in yet.** [`workspace`](../../internal/api/api.go) always returns the same workspace. The server is
   therefore published to your own computer only.
+- **A ripple over folders is too wide.** If one function in a folder uses another folder, the whole folder counts. The
+  impact report works on single functions.
 - **Old styles remain.** Pages from the prototype use `styles.css`; new parts use Tailwind.
 - **The dashboard has no automated tests.** It was checked by looking at screenshots.
 - **The dashboard shows only the current revision**, although the API can read older ones.
@@ -74,6 +94,13 @@ Values are always sent as parameters (`$1`), never joined into the SQL text.
 A cursor says where to continue. It also contains the revision. If the repository was indexed in between, the answer is
 `stale_cursor` instead of a wrong page.
 
+**Is the city only decoration?**
+No. Height, colour and arcs are data, and every arc opens its evidence. Trees and clouds are decoration.
+
+**Why are some links hidden?**
+They rest only on probable calls. In RepoMind's own code such guesses say that the store uses the scanner, because
+database rows also have a method called `Scan`. The number of hidden links is always shown.
+
 **What does the content security policy do?**
 The browser loads scripts only from our own server, so injected code from elsewhere does not run.
 
@@ -89,6 +116,7 @@ The browser loads scripts only from our own server, so injected code from elsewh
 2. Remove the line for `/revisions` from `Router`. Which tests fail? Undo it.
 3. Without running it, find what the command palette asks the server for and from how many letters on. Look in
    [`CommandPalette`](../../web/src/components/layout/CommandPalette.tsx).
+4. In the city of the example project, predict the colour of `shop` and of `reports`. Then check.
 
 <details><summary>Answers</summary>
 
@@ -100,4 +128,6 @@ The browser loads scripts only from our own server, so injected code from elsewh
 **Exercise 2.** `TestRoutesMatchTheContract` and `TestAPIRoutes`.
 
 **Exercise 3.** The symbol search with a limit of 8, from two letters on, and only for an indexed repository.
+
+**Exercise 4.** `shop` is green, because one folder uses it. `reports` is blue, because no use of it was found.
 </details>

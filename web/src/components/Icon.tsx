@@ -145,12 +145,10 @@ export function Icon({ name, size = 18, ...rest }: IconProps) {
 export function BrandMark({ size = 38 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" role="img" aria-label="RepoMind mark">
-      <rect x="1" y="1" width="42" height="42" rx="12" fill="#7c6cf0" />
-      <path d="M12 28.5 20.5 13l11 15.5" stroke="#ffffff" strokeWidth="2.6" strokeLinecap="round" fill="none" />
-      <path d="M20.5 13v14.5" stroke="#ffffff" strokeWidth="1.3" strokeDasharray="2.5 3" opacity="0.75" />
-      <circle cx="12" cy="28.5" r="4" fill="#1b1836" stroke="#ffffff" strokeWidth="2.2" />
-      <circle cx="20.5" cy="13" r="3.5" fill="#38bdd4" stroke="#1b1836" strokeWidth="2" />
-      <circle cx="31.5" cy="28.5" r="4" fill="#1b1836" stroke="#ffffff" strokeWidth="2.2" />
+      <path d="M22 4 38 13v18L22 40 6 31V13z" fill="#ff3d6e" />
+      <path d="M22 22 38 13v18L22 40z" fill="#c41c4c" />
+      <path d="M22 4 38 13 22 22 6 13z" fill="#ff8fa9" />
+      <path d="M10.5 20.5l3.5 2v5l-3.5-2zM15.5 23.400l3.5 2v5l-3.5-2zM25 25.400l3.5-2v5l-3.5 2zM30 22.5l3.5-2v5l-3.5 2z" fill="#fff" />
     </svg>
   );
 }

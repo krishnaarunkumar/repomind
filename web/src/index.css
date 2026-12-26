@@ -3,33 +3,35 @@
 @import '@fontsource-variable/jetbrains-mono';
 @import './styles.css' layer(components);
 
+/* There is one theme. This keeps the dark: styles of the shared components off. */
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  color-scheme: dark;
-  --radius: 0.5rem;
-  --background: #0c0d11;
-  --foreground: #eceef4;
-  --card: #13141a;
-  --card-foreground: #eceef4;
-  --popover: #16171e;
-  --popover-foreground: #eceef4;
-  --primary: #7c6cf0;
+  color-scheme: light;
+  --radius: 0.75rem;
+  --background: #ffffff;
+  --foreground: #2a2347;
+  --card: #ffffff;
+  --card-foreground: #2a2347;
+  --popover: #ffffff;
+  --popover-foreground: #2a2347;
+  --primary: #d92058;
   --primary-foreground: #ffffff;
-  --secondary: #1f212a;
-  --secondary-foreground: #eceef4;
-  --muted: #1a1b23;
-  --muted-foreground: #8f94a5;
-  --accent: #21232e;
-  --accent-foreground: #ffffff;
-  --destructive: #d9606a;
-  --border: #262833;
-  --input: #2d303d;
-  --ring: #8b7cf6;
-  --sidebar: #0f1015;
-  --success: #4fb286;
-  --warning: #e0a444;
-  --info: #38bdd4;
+  --secondary: #ffe6da;
+  --secondary-foreground: #2a2347;
+  --muted: #fbf2ee;
+  --muted-foreground: #675f80;
+  --accent: #ffeee6;
+  --accent-foreground: #2a2347;
+  --destructive: #c4262e;
+  --border: #efe1da;
+  --input: #e3d2ca;
+  --ring: #3f93ff;
+  --success: #14804f;
+  --warning: #a35400;
+  --info: #1764c4;
+  --sky: #8fd3ff;
+  --peach: #ffd9c6;
 }
 
 @theme inline {
@@ -56,7 +58,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
+  --color-sky: var(--sky);
+  --color-peach: var(--peach);
+  --shadow-float: 0 1px 2px rgb(90 40 60 / 0.06), 0 14px 40px rgb(150 80 60 / 0.16);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
@@ -74,6 +78,134 @@
 @layer base {
   * {
     scrollbar-width: thin;
-    scrollbar-color: #3a3d4c transparent;
+    scrollbar-color: #dcc6bd transparent;
+  }
+}
+
+/* The city. Buildings move by the springs in src/city/useSprings.ts. */
+@layer components {
+  .city-sky {
+    background: linear-gradient(#8fd3ff, #cdeaff 42%, #fff3ec 74%, #ffdccb);
+    overflow: clip;
+  }
+  .city-building {
+    cursor: pointer;
+    outline: none;
+  }
+  .city-building:hover .city-roof {
+    filter: brightness(1.07);
+  }
+  .city-building:focus-visible .city-roof {
+    stroke: #2a2347;
+    stroke-width: 5;
+  }
+  .city-paint {
+    transition: fill 350ms;
+  }
+  .city-arc {
+    cursor: pointer;
+  }
+  .city-draw {
+    stroke-dasharray: 1;
+    animation: city-draw 550ms ease-out both;
+  }
+  .city-fade {
+    animation: city-fade 500ms ease-out both;
+  }
+  .city-late {
+    animation: city-fade 300ms 350ms ease-out both;
+  }
+  .city-ring {
+    animation: city-ring 1.8s ease-out infinite;
+  }
+  .skyline-house {
+    transform-origin: bottom;
+    animation: city-rise 600ms cubic-bezier(0.3, 1.5, 0.6, 1) both;
+  }
+  .city-clouds i {
+    position: absolute;
+    top: 9%;
+    left: 0;
+    width: 128px;
+    height: 38px;
+    border-radius: 99px;
+    background: #fff;
+    opacity: 0.85;
+    animation: city-drift 110s linear infinite;
+  }
+  .city-clouds i::before {
+    content: '';
+    position: absolute;
+    bottom: 10px;
+    left: 30px;
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    background: inherit;
+  }
+  .city-clouds i:nth-child(2) {
+    top: 22%;
+    scale: 0.6;
+    animation-duration: 150s;
+    animation-delay: -95s;
+  }
+  .city-clouds i:nth-child(3) {
+    top: 5%;
+    scale: 0.8;
+    animation-delay: -70s;
+  }
+  .city-clouds.high i {
+    top: 12px;
+    scale: 0.5;
+  }
+  @keyframes city-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes city-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes city-ring {
+    from {
+      transform: scale(1);
+      opacity: 0.8;
+    }
+    to {
+      transform: scale(2.1);
+      opacity: 0;
+    }
+  }
+  @keyframes city-rise {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes city-drift {
+    from {
+      transform: translateX(-20vw);
+    }
+    to {
+      transform: translateX(115vw);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .city-clouds {
+    display: none;
   }
 }

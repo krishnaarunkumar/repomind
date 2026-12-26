@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-26, at the end of Milestone 1. **Works** means it was run and checked.
+Last updated 2026-12-26, after Milestone 1 and the interface redesign. **Works** means it was run and checked.
 **Partial** names what is missing. Everything else is planned and has no code.
 
 | Feature | Status | Notes |
@@ -20,7 +20,8 @@ Last updated 2026-12-26, at the end of Milestone 1. **Works** means it was run a
 | AI provider | Planned, M5 | No provider is configured and no code leaves the server |
 | MCP server and connector | Planned, M6 | |
 | REST API | Works | For the features above; checked against `openapi.yaml` |
-| Dashboard | Partial | Repositories, symbols, graph, impact. Other screens: M7 |
+| City view | Works | Folders and the links between them; draws the 49 largest. Checked in Firefox only |
+| Dashboard | Partial | Repositories, city, symbols, graph, impact. Other screens: M7 |
 | Analysis sandbox | Works | On Linux. Limits are in [SANDBOX.md](SANDBOX.md) |
 | Docker Compose on Linux | Works | |
 | Docker Compose on Windows | Untested | Needs a Windows machine; final check in M8 |
@@ -35,5 +36,6 @@ Last updated 2026-12-26, at the end of Milestone 1. **Works** means it was run a
   stays available.
 - Impact reports load the whole graph each time. On gin (92 files) one took about 0.65 seconds.
 - An index shows the current commit even when files have uncommitted changes.
+- The city links folders by imports and calls. It counts test files like any other file.
 - The dashboard has no automated tests.
 - Repositories that store Git references in the `reftable` format show no commit.

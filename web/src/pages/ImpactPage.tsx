@@ -198,9 +198,6 @@ export function ImpactPage() {
     <div className="page workspace-page">
       <header className="page-head">
         <div>
-          <div className="eyebrow">
-            Workspace <span className="eyebrow-sep">/</span> {repo?.name ?? 'loading…'}
-          </div>
           <h1>Impact analysis</h1>
           <p className="page-lede">
             Pick a symbol and ask what changes around it. Confirmed callers and transitive dependents
@@ -462,7 +459,7 @@ export function ImpactPage() {
                   </div>
                 </div>
                 <p className="side-card-copy">
-                  These symbols are only reachable through at least one probable edge — typically a
+                  These symbols are only reachable through at least one probable edge: typically a
                   plausible unique-name match. They are excluded from the confirmed counts above.
                 </p>
                 {report.probable_paths.length === 0 ? (

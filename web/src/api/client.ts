@@ -19,6 +19,9 @@ export type ImpactReport = Schemas['ImpactReport'];
 export type ImpactDirection = ImpactReport['direction'];
 export type GraphNode = Schemas['GraphNode'];
 export type GraphEdge = Schemas['GraphEdge'];
+export type Folder = Schemas['Folder'];
+export type FolderLink = Schemas['FolderLink'];
+export type FolderMap = Schemas['FolderMap'];
 export type GraphData = Schemas['GraphData'];
 
 export class ApiError extends Error {
@@ -81,6 +84,9 @@ export const api = {
     id: number,
     query: { symbol?: string; depth?: number; confidence?: 'all' | Confidence; limit?: number },
   ) => unwrap(client.GET('/api/v1/repositories/{id}/graph', { params: { ...repository(id), query } })),
+  getFolders: (id: number) => unwrap(client.GET('/api/v1/repositories/{id}/folders', { params: repository(id) })),
+  getFolderEvidence: (id: number, source: string, target: string) =>
+    unwrap(client.GET('/api/v1/repositories/{id}/folders/evidence', { params: { ...repository(id), query: { source, target } } })),
   getImpact: (id: number, symbol: string, direction: ImpactDirection, depth: number) =>
     unwrap(
       client.POST('/api/v1/repositories/{id}/impact', { params: repository(id), body: { symbol, direction, depth } }),

@@ -217,9 +217,6 @@ export function SymbolsPage() {
     <div className="page workspace-page">
       <header className="page-head">
         <div>
-          <div className="eyebrow">
-            Workspace <span className="eyebrow-sep">/</span> {repo?.name ?? 'loading…'}
-          </div>
           <h1>Symbols &amp; search</h1>
           <p className="page-lede">
             Find functions, methods, classes and types. Open any symbol to see its signature, callers,
@@ -376,7 +373,7 @@ export function SymbolsPage() {
                 <ConfidenceBadge confidence="confirmed" />
                 <span>resolved to a single local symbol</span>
                 <ConfidenceBadge confidence="probable" />
-                <span>plausible match — review manually</span>
+                <span>plausible match: review manually</span>
               </div>
             </div>
           ) : detailLoading ? (

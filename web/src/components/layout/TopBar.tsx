@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronRight, ChevronsUpDown, Loader2, RefreshCw, Search } from 'lucide-react';
+import { Check, ChevronsUpDown, Loader2, RefreshCw, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/api/client';
 import { isActive, useApp } from '@/AppContext';
+import { BrandMark } from '@/components/Icon';
 import { phaseLabel } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,7 +32,7 @@ function RepositorySelector({ section }: { section?: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-80 w-72">
         {repos.map((repo) => (
-          <DropdownMenuItem key={repo.id} onSelect={() => navigate(`/repo/${repo.id}/${section ?? 'symbols'}`)}>
+          <DropdownMenuItem key={repo.id} onSelect={() => navigate(`/repo/${repo.id}/${section ?? 'city'}`)}>
             <Check className={cn('size-4', repo.id !== selectedRepo?.id && 'invisible')} />
             <span className="min-w-0">
               <span className="block truncate">{repo.name}</span>
@@ -99,32 +100,51 @@ function SystemStatus() {
   );
 }
 
+function Tabs({ className }: { className?: string }) {
+  const { selectedRepo } = useApp();
+  if (!selectedRepo) return null;
+  return (
+    <nav className={cn('flex items-center gap-1 overflow-x-auto', className)} aria-label="Repository">
+      {repositoryItems.map((item) => (
+        <NavLink
+          key={item.segment}
+          to={item.to(selectedRepo.id)}
+          className={({ isActive }) =>
+            cn(
+              'flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[15px] sm:px-4 font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
+              isActive && 'bg-foreground text-white hover:bg-foreground hover:text-white',
+            )
+          }
+        >
+          <item.icon className="hidden size-4 sm:block" aria-hidden /> {item.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function TopBar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { pathname } = useLocation();
   const section = pathname.match(/^\/repo\/\d+\/(\w+)/)?.[1];
-  const page = repositoryItems.find((item) => item.segment === section);
   return (
-    <header className="sticky top-0 z-30 flex h-13 items-center gap-1 border-b bg-background/95 px-4">
-      <nav className="flex min-w-0 flex-1 items-center gap-1 text-[13px]" aria-label="Breadcrumb">
-        <Link to="/" className="hidden px-1 text-muted-foreground hover:text-foreground md:inline">
-          Repositories
+    <header className="sticky top-0 z-30 border-b bg-white px-4 lg:px-6">
+      <div className="flex h-18 items-center gap-2">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-xl pr-2 text-lg font-extrabold tracking-[-0.03em]" aria-label="RepoMind, all repositories">
+          <BrandMark size={34} />
+          <span className="hidden sm:inline">RepoMind</span>
         </Link>
-        <ChevronRight className="hidden size-3.5 text-muted-foreground md:inline" aria-hidden />
         <RepositorySelector section={section} />
-        {page && (
-          <>
-            <ChevronRight className="hidden size-3.5 shrink-0 text-muted-foreground lg:inline" aria-hidden />
-            <span className="hidden truncate px-1 font-medium lg:inline" aria-current="page">{page.label}</span>
-          </>
-        )}
-      </nav>
-      <Button variant="outline" size="sm" onClick={onOpenPalette} className="text-muted-foreground" aria-label="Search and commands">
-        <Search />
-        <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden rounded border px-1.5 font-mono text-[10px] md:inline">Ctrl K</kbd>
-      </Button>
-      <IndexButton />
-      <SystemStatus />
+        <Tabs className="mx-auto hidden lg:flex" />
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:ml-0">
+          <Button variant="outline" size="sm" onClick={onOpenPalette} aria-label="Search and commands" title="Ctrl K">
+            <Search />
+            <span className="hidden sm:inline">Search</span>
+          </Button>
+          <IndexButton />
+          <SystemStatus />
+        </div>
+      </div>
+      <Tabs className="-mx-1 pb-3 lg:hidden" />
     </header>
   );
 }

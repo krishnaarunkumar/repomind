@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { EmptyState, Spinner } from './components/legacy';
+import { CityPage } from './pages/CityPage';
 import { ImpactPage } from './pages/ImpactPage';
 import { RepositoriesPage } from './pages/RepositoriesPage';
 import { SymbolsPage } from './pages/SymbolsPage';
@@ -27,7 +28,8 @@ export default function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<RepositoriesPage />} />
-            <Route path="/repo/:repoId" element={<Navigate to="symbols" replace />} />
+            <Route path="/repo/:repoId" element={<Navigate to="city" replace />} />
+            <Route path="/repo/:repoId/city" element={<CityPage />} />
             <Route path="/repo/:repoId/symbols" element={<SymbolsPage />} />
             <Route path="/repo/:repoId/graph" element={<Suspense fallback={<Spinner label="Loading graph…" />}><GraphPage /></Suspense>} />
             <Route path="/repo/:repoId/impact" element={<ImpactPage />} />

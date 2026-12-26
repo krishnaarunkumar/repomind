@@ -77,7 +77,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         {repos.length > 0 && (
           <CommandGroup heading="Repositories">
             {repos.map((repo) => (
-              <CommandItem key={repo.id} value={`${repo.name} ${repo.path}`} onSelect={() => go(`/repo/${repo.id}/symbols`)}>
+              <CommandItem key={repo.id} value={`${repo.name} ${repo.path}`} onSelect={() => go(`/repo/${repo.id}/city`)}>
                 <FolderGit2 /> {repo.name}
               </CommandItem>
             ))}

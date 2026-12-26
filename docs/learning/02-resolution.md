@@ -68,7 +68,7 @@ because no subclass has several base classes that could change the order.
 
 ## Demonstration
 
-In the dashboard, open `run` in **Symbols & search**. Show one confirmed and two probable callees, and explain
+In the dashboard, open `run` in **Symbols**. Show one confirmed and two probable callees, and explain
 them from the source.
 
 ## Trade-offs, limits and failures

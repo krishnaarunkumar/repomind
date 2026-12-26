@@ -7,6 +7,7 @@ import cytoscape, {
   type NodeSingular,
 } from 'cytoscape';
 import { api, type GraphData, type SymbolDetail } from '../api/client';
+import { prefersStill } from '../city/useSprings';
 import { useApp } from '../AppContext';
 import { Icon } from '../components/Icon';
 import { SymbolPicker } from '../components/SymbolPicker';
@@ -27,23 +28,24 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   {
     selector: 'node',
     style: {
-      'background-color': '#38bdd4',
-      'border-color': '#0c0d11',
+      'background-color': '#3f93ff',
+      'border-color': '#ffffff',
       'border-width': 2,
       shape: 'round-rectangle',
       width: 44,
       height: 30,
       label: 'data(label)',
-      color: '#d5d8e3',
-      'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      'font-size': 10,
+      color: '#2a2347',
+      'font-family': 'Inter Variable, sans-serif',
+      'font-size': 13,
+      'font-weight': 600,
       'text-valign': 'bottom',
       'text-halign': 'center',
       'text-margin-y': 7,
       'text-max-width': '130px',
       'text-wrap': 'ellipsis',
-      'text-background-color': '#0c0d11',
-      'text-background-opacity': 0.9,
+      'text-background-color': '#ffffff',
+      'text-background-opacity': 0.75,
       'text-background-padding': '2px',
       'text-background-shape': 'roundrectangle',
       'overlay-opacity': 0,
@@ -51,26 +53,26 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   },
   {
     selector: 'node[kind = "function"]',
-    style: { 'background-color': '#38bdd4' },
+    style: { 'background-color': '#3f93ff' },
   },
   {
     selector: 'node[kind = "method"]',
-    style: { 'background-color': '#6f9bea', shape: 'round-rectangle' },
+    style: { 'background-color': '#6fd6ae', shape: 'round-rectangle' },
   },
   {
     selector: 'node[kind = "class"]',
-    style: { 'background-color': '#8b7cf6', shape: 'ellipse', width: 40, height: 34 },
+    style: { 'background-color': '#ff8a3d', shape: 'ellipse', width: 40, height: 34 },
   },
   {
     selector: 'node[kind = "interface"], node[kind = "struct"], node[kind = "enum"], node[kind = "type"]',
-    style: { 'background-color': '#4fb286', shape: 'diamond', width: 38, height: 38 },
+    style: { 'background-color': '#ffc93c', shape: 'diamond', width: 38, height: 38 },
   },
   {
     selector: 'node.root',
     style: {
-      'border-color': '#ffffff',
+      'border-color': '#2a2347',
       'border-width': 4,
-      'underlay-color': '#ffffff',
+      'underlay-color': '#ff3d6e',
       'underlay-opacity': 0.13,
       'underlay-padding': 8,
     },
@@ -78,9 +80,9 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
   {
     selector: 'node.selected',
     style: {
-      'border-color': '#e0a444',
+      'border-color': '#d92058',
       'border-width': 3.5,
-      'underlay-color': '#e0a444',
+      'underlay-color': '#d92058',
       'underlay-opacity': 0.35,
       'underlay-padding': 7,
     },
@@ -89,19 +91,20 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
     selector: 'edge',
     style: {
       width: 1.35,
-      'line-color': '#5d6274',
-      'target-arrow-color': '#5d6274',
+      'line-color': '#b9aec4',
+      'target-arrow-color': '#b9aec4',
       'target-arrow-shape': 'triangle',
       'arrow-scale': 0.75,
       'curve-style': 'bezier',
+      'control-point-step-size': 12,
       opacity: 0.78,
     },
   },
   {
     selector: 'edge[confidence = "confirmed"]',
     style: {
-      'line-color': '#5f7fb8',
-      'target-arrow-color': '#5f7fb8',
+      'line-color': '#6f93c8',
+      'target-arrow-color': '#6f93c8',
     },
   },
   {
@@ -109,8 +112,8 @@ const graphStyles: cytoscape.StylesheetStyle[] = [
     style: {
       'line-style': 'dashed',
       'line-dash-pattern': [5, 4],
-      'line-color': '#e0a444',
-      'target-arrow-color': '#e0a444',
+      'line-color': '#c06a10',
+      'target-arrow-color': '#c06a10',
       width: 1.6,
       opacity: 0.9,
     },
@@ -146,15 +149,18 @@ function layoutOptions(name: LayoutName, rootId: string): LayoutOptions {
   }
   return {
     name: 'cose',
-    idealEdgeLength: () => 116,
-    nodeRepulsion: () => 9000,
+    idealEdgeLength: () => 130,
+    nodeRepulsion: () => 60000,
     gravity: 0.62,
     nestingFactor: 1.2,
     numIter: 500,
     randomize: false,
-    componentSpacing: 90,
+    componentSpacing: 60,
     padding: 52,
-    animate: false,
+    // Show the finished layout unfolding, unless the visitor prefers stillness.
+    animate: prefersStill() ? false : 'end',
+    animationDuration: 700,
+    animationEasing: 'ease-out-cubic',
     fit: true,
   } as LayoutOptions;
 }
@@ -319,7 +325,8 @@ export function GraphPage() {
         symbol: rootId || undefined,
         depth: rootId ? depth : undefined,
         confidence,
-        limit: 160,
+        // An overview is only readable with few symbols; a chosen one may bring more.
+        limit: rootId ? 160 : 45,
       })
       .then((payload) => {
         if (cancelled) return;
@@ -403,9 +410,6 @@ export function GraphPage() {
     <div className="page workspace-page">
       <header className="page-head">
         <div>
-          <div className="eyebrow">
-            Workspace <span className="eyebrow-sep">/</span> {repo?.name ?? 'loading…'}
-          </div>
           <h1>Dependency graph</h1>
           <p className="page-lede">
             Explore call relationships around a symbol or across the repository. Solid blue edges are
@@ -689,21 +693,21 @@ export function GraphPage() {
                 <li>
                   <span className="guide-swatch teal" />
                   <span>
-                    <strong>Confirmed</strong> — resolved to exactly one local symbol by scope, import or
+                    <strong>Confirmed</strong>: resolved to exactly one local symbol by scope, import or
                     type information.
                   </span>
                 </li>
                 <li>
                   <span className="guide-swatch amber" />
                   <span>
-                    <strong>Probable</strong> — only one plausible name match exists. Verify before
+                    <strong>Probable</strong>: only one plausible name match exists. Verify before
                     relying on it.
                   </span>
                 </li>
                 <li>
                   <span className="guide-swatch grey" />
                   <span>
-                    <strong>Unresolved</strong> — ambiguous or external calls stay unlinked rather than
+                    <strong>Unresolved</strong>: ambiguous or external calls stay unlinked rather than
                     guessed.
                   </span>
                 </li>

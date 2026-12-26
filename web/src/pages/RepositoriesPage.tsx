@@ -1,22 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { ArrowRight, Play, Plus, Trash2 } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../AppContext';
 import type { Repo } from '../api/client';
-import { Icon } from '../components/Icon';
-import {
-  EmptyState,
-  ErrorNotice,
-  Metric,
-  ProgressBar,
-  SectionHeading,
-  Spinner,
-  StatusPill,
-  formatNumber,
-  middleTruncate,
-  phaseLabel,
-  shortSha,
-  timeAgo,
-} from '../components/legacy';
+import { Skyline } from '../city/Skyline';
+import { EmptyState, ErrorNotice, ProgressBar, Spinner, StatusPill, formatNumber, middleTruncate, phaseLabel, shortSha, timeAgo } from '../components/legacy';
+import { Button } from '../components/ui/button';
 
 function RepoCard({
   repo,
@@ -41,129 +30,87 @@ function RepoCard({
   const failed = job?.status === 'failed' || repo.status === 'error';
 
   return (
-    <article className={`repo-card ${indexing ? 'is-indexing' : ''}`}>
-      <div className="repo-card-head">
-        <div className="repo-identity">
-          <div className="repo-glyph">
-            <Icon name="repos" size={21} />
-          </div>
-          <div className="repo-title">
-            <h3>{repo.name}</h3>
-            <p className="mono path-line" title={repo.path}>
-              {middleTruncate(repo.path, 54)}
+    <article className="flex flex-col overflow-hidden rounded-3xl bg-card shadow-float transition-transform duration-200 hover:-translate-y-1">
+      {counts ? (
+        <button type="button" onClick={onOpen} aria-label={`Open the city of ${repo.name}`} className="block w-full focus-visible:outline-3 focus-visible:-outline-offset-3">
+          <Skyline repo={repo} />
+        </button>
+      ) : (
+        <div className="grid h-32 place-items-center bg-muted text-sm text-muted-foreground">
+          {indexing ? 'Building…' : 'Nothing built yet'}
+        </div>
+      )}
+      <div className="flex flex-1 flex-col gap-4 p-6">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-xl font-bold tracking-tight">{repo.name}</h3>
+            <p className="truncate font-mono text-[13px] text-muted-foreground" title={repo.path}>
+              {middleTruncate(repo.path, 48)}
             </p>
           </div>
+          <StatusPill status={indexing ? 'indexing' : repo.status} />
         </div>
-        <StatusPill status={indexing ? 'indexing' : repo.status} />
-      </div>
 
-      <div className="repo-meta-row">
-        <div className="chip-row">
-          {(revision?.languages.length ? revision.languages : ['no files yet']).map((lang) => (
-            <span className="lang-chip" key={lang}>
-              {lang === 'go' ? 'Go' : lang === 'python' ? 'Python' : lang}
-            </span>
-          ))}
-        </div>
-        <div className="repo-meta-facts">
-          {revision?.commit && (
-            <span className="meta-fact mono" title={revision.commit}>
-              <Icon name="branch" size={13} />
-              {shortSha(revision.commit)}
-            </span>
-          )}
-          <span className="meta-fact">{revision ? `Indexed ${timeAgo(revision.indexed_at)}` : 'Never indexed'}</span>
-        </div>
-      </div>
+        {counts && revision && (
+          <p className="text-[15px] text-muted-foreground">
+            <b className="text-foreground">{formatNumber(counts.files)}</b> files,{' '}
+            <b className="text-foreground">{formatNumber(counts.symbols)}</b> symbols,{' '}
+            <b className="text-foreground">{formatNumber(counts.edges)}</b> links
+            <br />
+            {revision.languages.map((lang) => (lang === 'go' ? 'Go' : lang === 'python' ? 'Python' : lang)).join(' and ')}, indexed{' '}
+            {timeAgo(revision.indexed_at)}
+            {revision.commit && <> at <span className="font-mono text-[13px]" title={revision.commit}>{shortSha(revision.commit)}</span></>}
+          </p>
+        )}
 
-      <div className="repo-stats">
-        <div>
-          <span className="repo-stat-value">{formatNumber(counts?.files ?? 0)}</span>
-          <span className="repo-stat-label">files</span>
-        </div>
-        <div>
-          <span className="repo-stat-value">{formatNumber(counts?.symbols ?? 0)}</span>
-          <span className="repo-stat-label">symbols</span>
-        </div>
-        <div>
-          <span className="repo-stat-value">{formatNumber(counts?.edges ?? 0)}</span>
-          <span className="repo-stat-label">relationships</span>
-        </div>
-      </div>
-
-      {indexing && (
-        <div className="repo-job" aria-live="polite">
-          <div className="repo-job-top">
-            <span>
-              <Spinner /> {phaseLabel(job?.phase ?? 'scanning')}
-            </span>
-            <span className="mono">
-              {job && job.files_total > 0 ? `${job.files_done}/${job.files_total} files` : 'preparing…'}
-            </span>
+        {indexing && (
+          <div className="space-y-2 text-sm" aria-live="polite">
+            <div className="flex justify-between gap-3">
+              <span>{phaseLabel(job?.phase ?? 'scanning')}</span>
+              <span className="text-muted-foreground">{job && job.files_total > 0 ? `${job.files_done} of ${job.files_total} files` : 'Preparing…'}</span>
+            </div>
+            <ProgressBar done={job?.files_done ?? 0} total={job?.files_total ?? 0} />
           </div>
-          <ProgressBar done={job?.files_done ?? 0} total={job?.files_total ?? 0} />
-        </div>
-      )}
-
-      {failed && !indexing && (
-        <div className="repo-job failed" role="alert">
-          <Icon name="alert" size={15} />
-          <span>{job?.error || 'The last index did not complete. Check that the path is still accessible.'}</span>
-        </div>
-      )}
-
-      <div className="repo-actions">
-        {neverIndexed ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => onIndex('incremental')} disabled={busy}>
-            <Icon name="play" size={14} />
-            Index now
-          </button>
-        ) : (
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpen} disabled={busy}>
-            Open workspace
-            <Icon name="arrowRight" size={15} />
-          </button>
         )}
-        {!neverIndexed && (
-          <>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => onIndex('incremental')}
-              disabled={busy || indexing}
-              title="Reparse only files whose content changed"
-            >
-              <Icon name="refresh" size={14} className={indexing ? 'spin' : ''} />
-              Re-index
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onIndex('full')}
-              disabled={busy || indexing}
-              title="Reparse every supported source file"
-            >
-              Full rebuild
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="icon-btn danger"
-          onClick={onDelete}
-          disabled={busy || indexing}
-          aria-label={`Remove ${repo.name} from RepoMind`}
-          title="Remove index (source files are untouched)"
-        >
-          <Icon name="trash" size={16} />
-        </button>
+        {failed && !indexing && <ErrorNotice message={job?.error || 'The last index did not complete. Check that the path is still accessible.'} />}
+
+        <div className="mt-auto flex flex-wrap items-center gap-1">
+          {neverIndexed ? (
+            <Button onClick={() => onIndex('incremental')} disabled={busy}>
+              <Play /> Index now
+            </Button>
+          ) : (
+            <>
+              <Button onClick={onOpen} disabled={busy || !counts}>
+                Open <ArrowRight />
+              </Button>
+              <Button variant="ghost" className="px-2.5" onClick={() => onIndex('incremental')} disabled={busy || indexing} title="Read only the files that changed">
+                Re-index
+              </Button>
+              <Button variant="ghost" className="px-2.5" onClick={() => onIndex('full')} disabled={busy || indexing} title="Read every source file again">
+                Rebuild
+              </Button>
+            </>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="ml-auto text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+            disabled={busy || indexing}
+            aria-label={`Remove ${repo.name} from RepoMind`}
+            title="Remove index (source files are untouched)"
+          >
+            <Trash2 />
+          </Button>
+        </div>
       </div>
     </article>
   );
 }
 
 export function RepositoriesPage() {
-  const { repos, reposLoaded, refreshRepos, registerRepo, startIndex, removeRepo, jobs } = useApp();
+  const { repos, reposLoaded, registerRepo, startIndex, removeRepo } = useApp();
   const navigate = useNavigate();
   const [path, setPath] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -171,19 +118,6 @@ export function RepositoriesPage() {
   const [cardError, setCardError] = useState('');
   const [busyRepo, setBusyRepo] = useState<number | null>(null);
   const [deletingRepo, setDeletingRepo] = useState<number | null>(null);
-
-  const totals = useMemo(
-    () =>
-      repos.reduce(
-        (acc, repo) => ({
-          files: acc.files + (repo.revision?.counts.files ?? 0),
-          symbols: acc.symbols + (repo.revision?.counts.symbols ?? 0),
-          edges: acc.edges + (repo.revision?.counts.edges ?? 0),
-        }),
-        { files: 0, symbols: 0, edges: 0 },
-      ),
-    [repos],
-  );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -241,115 +175,55 @@ export function RepositoriesPage() {
     }
   };
 
-  const activeJobs = Object.values(jobs).filter((job) => job.status === 'queued' || job.status === 'running').length;
-
   return (
-    <div className="page home-page">
-      <header className="page-head">
-        <div>
-          <h1>Repositories</h1>
-          <p className="page-lede">
-            RepoMind maps symbols, calls and dependencies, and records the evidence for each one. It never runs
-            the code it reads.
+    <>
+      <section className="city-sky relative px-4 pt-14 pb-24 sm:px-7">
+        <div className="city-clouds high" aria-hidden><i /><i /><i /></div>
+        <div className="relative mx-auto max-w-2xl text-center">
+          <h1 className="text-[clamp(36px,6vw,56px)] leading-[1.04] font-extrabold tracking-[-0.04em] text-balance">See your codebase like a city</h1>
+          <p className="mx-auto mt-4 max-w-lg text-[17px]">
+            RepoMind maps what your code uses and what depends on it, with evidence for every link. It never runs the code it reads.
           </p>
-        </div>
-      </header>
-
-      <section className="ledger-strip" aria-label="Workspace totals">
-        <Metric value={formatNumber(repos.length)} label="Repositories" hint="in this workspace" />
-        <Metric value={formatNumber(totals.files)} label="Source files" hint="Go and Python" />
-        <Metric value={formatNumber(totals.symbols)} label="Symbols" hint="functions, methods, types" tone="teal" />
-        <Metric value={formatNumber(totals.edges)} label="Relationships" hint="calls and imports" tone="accent" />
-      </section>
-
-      <section className="register-card" aria-labelledby="register-title">
-        <div className="register-copy">
-          <h2 id="register-title">Add a local repository</h2>
-          <p>
-            Give the root of a Git repository inside a directory this server allows. Adding repositories from
-            GitHub is not available yet.
-          </p>
-        </div>
-        <form className="register-form" onSubmit={handleSubmit}>
-          <label htmlFor="repo-path" className="sr-only">
-            Repository path
-          </label>
-          <div className="path-input-wrap">
-            <Icon name="branch" size={17} />
+          <form className="mt-8 flex flex-col gap-2 rounded-3xl bg-card p-2 text-left shadow-float sm:flex-row sm:rounded-full" onSubmit={handleSubmit}>
+            <label htmlFor="repo-path" className="sr-only">Path of a Git repository on this server</label>
             <input
               id="repo-path"
               name="path"
               type="text"
               autoComplete="off"
               spellCheck={false}
-              placeholder="/repos/my-project"
+              placeholder="Path to a repository, such as /repos/my-project"
+              className="h-12 w-full min-w-0 shrink-0 rounded-full sm:w-auto sm:flex-1 sm:shrink bg-transparent px-5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               value={path}
               onChange={(event) => setPath(event.target.value)}
               disabled={submitting}
               aria-describedby={formError ? 'repo-path-error' : 'repo-path-hint'}
             />
-          </div>
-          <button type="submit" className="btn btn-accent" disabled={submitting}>
-            {submitting ? <Spinner label="Adding…" /> : (
-              <>
-                <Icon name="plus" size={17} />
-                Add and index
-              </>
-            )}
-          </button>
-          <p id="repo-path-hint" className="field-hint">
-            Large files and dependency folders such as <code>node_modules</code> are skipped.
-          </p>
-          {formError && (
-            <div id="repo-path-error" className="form-error" role="alert">
-              <Icon name="alert" size={15} />
-              <span>{formError}</span>
-            </div>
-          )}
-        </form>
+            <Button type="submit" size="lg" disabled={submitting}>
+              {submitting ? 'Adding…' : <><Plus /> Add repository</>}
+            </Button>
+          </form>
+          <p id="repo-path-hint" className="mt-3 text-sm">It must be a Git repository in a folder this server allows. GitHub is not connected yet.</p>
+          {formError && <div id="repo-path-error" className="mt-3 text-left"><ErrorNotice message={formError} /></div>}
+        </div>
       </section>
 
-      <section className="repos-section" aria-labelledby="repos-title">
-        <SectionHeading
-          eyebrow={activeJobs > 0 ? `${activeJobs} indexing ${activeJobs === 1 ? 'job' : 'jobs'} running` : undefined}
-          title="All repositories"
-          description={
-            repos.length === 0
-              ? undefined
-              : 'Open a workspace to search symbols, trace the call graph, and run impact analysis.'
-          }
-          actions={
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => void refreshRepos().catch(() => undefined)}
-            >
-              <Icon name="refresh" size={14} />
-              Refresh
-            </button>
-          }
-        />
-
-        {cardError && <ErrorNotice message={cardError} />}
-
+      <section className="relative mx-auto -mt-10 max-w-6xl px-4 pb-16 sm:px-7" aria-label="Your repositories">
+        {cardError && <div className="mb-5"><ErrorNotice message={cardError} /></div>}
         {!reposLoaded ? (
-          <div className="loading-panel">
-            <Spinner label="Loading repositories…" />
-          </div>
+          <div className="rounded-3xl bg-card p-10 shadow-float"><Spinner label="Loading repositories…" /></div>
         ) : repos.length === 0 ? (
-          <EmptyState icon="repos" title="No repositories yet">
-            <p>
-              Add one above to map its symbols and calls.
-            </p>
-          </EmptyState>
+          <div className="rounded-3xl bg-card shadow-float">
+            <EmptyState icon="repos" title="No repositories yet"><p>Add one above and watch its city rise.</p></EmptyState>
+          </div>
         ) : (
-          <div className="repo-grid">
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {repos.map((repo) => (
               <RepoCard
                 key={repo.id}
                 repo={repo}
                 busy={busyRepo === repo.id || deletingRepo === repo.id}
-                onOpen={() => navigate(`/repo/${repo.id}/symbols`)}
+                onOpen={() => navigate(`/repo/${repo.id}/city`)}
                 onIndex={(mode) => void handleIndex(repo.id, mode)}
                 onDelete={() => void handleDelete(repo)}
               />
@@ -357,7 +231,6 @@ export function RepositoriesPage() {
           </div>
         )}
       </section>
-
-    </div>
+    </>
   );
 }
