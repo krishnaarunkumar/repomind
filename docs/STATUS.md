@@ -7,13 +7,13 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
 | --- | --- | --- |
 | Local repositories | Works | One directory, chosen by whoever runs the server |
 | GitHub repositories | Works | Any branch or commit. Checked with a public repository on GitHub and with a pretended GitHub; a private one on GitHub is untested |
-| Sign-in and accounts | Partial | Tested against a pretended GitHub. The app's settings were checked with GitHub, but no person has signed in yet |
+| Sign-in and accounts | Works | Tested against a pretended GitHub, and one person signed in through GitHub on 2026-12-26. A second real account is untested |
 | Workspaces | Partial | One per account. No teams, no API tokens |
 | Index after a push | Partial | Tested with signed requests of our own. GitHub has not sent one, because that needs a public server |
 | Repository scanner, incremental indexing | Works | Unchanged files reuse cached analysis; links are always recomputed |
 | Revisions | Partial | You choose what to index. The API can read older ones; the dashboard shows only the latest |
 | Go and Python analysis | Works | |
-| JavaScript, TypeScript, Java, C, C++ analysis | Planned, M3 | |
+| JavaScript, TypeScript, Java, C, C++, Rust analysis | Planned, M3 | |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
 | Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |

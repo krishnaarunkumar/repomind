@@ -28,7 +28,7 @@ accepts connections from your own computer only.
 | --- | --- | --- | --- |
 | Go | Works | Yes | Linked by scope and by type within a file |
 | Python | Works | Yes | Linked by scope, import and class |
-| JavaScript, TypeScript, Java, C, C++ | Planned | No | No |
+| JavaScript, TypeScript, Java, C, C++, Rust | Planned | No | No |
 
 ## How far to trust a result
 
