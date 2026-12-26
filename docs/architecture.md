@@ -87,6 +87,17 @@ bound to. The resolver then follows imports, re-exports, `module.exports` and al
 - A package of the same repository is probable, because its entry point is usually a built file.
 - Using a component in JSX counts as a call.
 
+Java: the Eclipse compiler reads one file with the Java library. A type from another file is described by
+every name it could have, in the order in which Java looks: imports, nested types, the package, wildcards.
+The resolver takes the first that exists, then chooses among overloads by the types of the arguments.
+
+- A call to an abstract or interface method is confirmed for the declaration. The methods that may run
+  are probable.
+- A method that a subclass replaces is probable, together with the replacements.
+- When a parent class is outside the repository, an overload that does not match exactly is probable,
+  because a better one could be in that parent.
+- A class that exists in several modules is confirmed only for the module of the calling file.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
@@ -96,6 +107,7 @@ For `confirmed` call edges, measured on 2026-12-26:
 | gin v1.10.1 (Go) | Every edge compared with the Go type checker | 1490 of 1490 correct, 7 not comparable |
 | RepoMind (Go) | Every edge compared with the Go type checker | 555 of 555 correct, 10 not comparable |
 | Express 5.1, Zod 3.24, Excalidraw 0.18, RepoMind's dashboard | Every edge compared with the TypeScript compiler on the whole project | 18,772 of 18,773 correct, then the cause was fixed |
+| Gson 2.13, Commons Lang 3.18, Spring Petclinic (Java) | Every edge compared with `javac` on the whole project | 39,890 of 39,890 correct, 2,044 not comparable. In 5 more, RepoMind names the method of the constructed object where `javac` names the interface |
 | CPython 3.14 asyncio | 200 random edges read by hand | 196 of 200 correct, then the cause was fixed |
 
 The Go rows were measured after the move to PostgreSQL. Edges that could not be compared are in files

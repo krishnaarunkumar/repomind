@@ -38,11 +38,21 @@ COPY analyzers/javascript/ ./
 # The lock file fixes the exact packages, and no install script runs.
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
+FROM maven:3.10.3-eclipse-temurin-21 AS java
+WORKDIR /src/java
+COPY analyzers/java/pom.xml ./
+RUN mvn -B -q dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=/out/java/lib
+# Only the runtime is kept, without compiler and tools.
+RUN jlink --add-modules java.se,jdk.unsupported,jdk.zipfs --strip-debug --no-header-files --no-man-pages --compress zip-6 --output /out/java/runtime
+COPY analyzers/java/src/ src/
+RUN javac -d /tmp/classes -cp '/out/java/lib/*' src/*.java && jar cf /out/java/lib/analyzer.jar -C /tmp/classes .
+
 FROM python:3.14.11-slim-trixie AS analyzer
 # Libraries that the programs below need to start.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
 COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
 COPY --from=javascript /out/javascript /app/analyzers/javascript
+COPY --from=java /out/java /app/analyzers/java
 COPY --from=build /out/repomind /app/repomind
 COPY --from=build --chown=10001:10001 /out/run/repomind /run/repomind
 USER 10001:10001

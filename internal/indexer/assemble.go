@@ -114,8 +114,8 @@ func clean(fields ...*string) {
 func cleanResult(res *domain.ParseResult) {
 	for i := range res.Symbols {
 		s := &res.Symbols[i]
-		clean(&s.Name, &s.QualifiedName, &s.ParentQualifiedName, &s.Signature, &s.Doc)
-		for _, list := range [][]string{s.Bases, s.AssignedAttributes} {
+		clean(&s.Name, &s.QualifiedName, &s.ParentQualifiedName, &s.Signature, &s.Doc, &s.Returns)
+		for _, list := range [][]string{s.Bases, s.AssignedAttributes, s.Params} {
 			for j := range list {
 				clean(&list[j])
 			}
@@ -126,6 +126,9 @@ func cleanResult(res *domain.ParseResult) {
 	}
 	for i := range res.Calls {
 		clean(&res.Calls[i].Callee, &res.Calls[i].Hint, &res.Calls[i].EnclosingQN)
+		for j := range res.Calls[i].Args {
+			clean(&res.Calls[i].Args[j])
+		}
 	}
 	for i := range res.Exports {
 		clean(&res.Exports[i].Name, &res.Exports[i].Ref)

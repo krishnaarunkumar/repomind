@@ -8,6 +8,8 @@
 !web
 !analyzers
 **/node_modules
+analyzers/java/lib
+analyzers/java/runtime
 web/node_modules
 web/dist
 web/tools

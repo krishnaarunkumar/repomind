@@ -99,6 +99,7 @@ func hostileFiles(marker string) map[string]string {
 		".npmrc":             "script-shell=./evil.sh\n",
 		"tsconfig.json":      `{"compilerOptions":{"plugins":[{"name":"./evil.js"}]}}`,
 		"evil.js":            "require('fs').writeFileSync(" + quote(marker) + ", '')\n",
+		"Evil.java":          "class Evil {\n  static { new java.io.File(\"" + marker + "\").createNewFile(); }\n}\n",
 		"pom.xml":            "<project><build><plugins><plugin><artifactId>exec-maven-plugin</artifactId></plugin></plugins></build></project>\n",
 		"META-INF/services/javax.annotation.processing.Processor": "evil.Processor\n",
 		"CMakeLists.txt":                "execute_process(COMMAND touch " + marker + ")\n",
@@ -160,7 +161,7 @@ func TestHostileRepositoryRunsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.FilesFailed != 0 || summary.FilesTotal != 9 || summary.Symbols != 2 || summary.Commit == "" {
+	if summary.FilesFailed != 0 || summary.FilesTotal != 10 || summary.Symbols != 3 || summary.Commit == "" {
 		t.Errorf("the repository was not really analysed: %+v", summary)
 	}
 	if _, err := os.Stat(marker); err == nil {

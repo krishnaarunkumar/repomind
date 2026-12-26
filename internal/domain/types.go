@@ -193,11 +193,19 @@ type Symbol struct {
 	Doc                 string     `json:"doc,omitempty"`
 	File                string     `json:"file,omitempty"`
 	Language            string     `json:"language,omitempty"`
-	// Bases and AssignedAttributes describe Python classes for the resolver.
+	// Bases and AssignedAttributes describe classes for the resolver.
 	Bases              []string `json:"bases,omitempty"`
 	AssignedAttributes []string `json:"assigned_attributes,omitempty"`
 	// Rebound marks a declaration whose name is also bound to something else.
 	Rebound bool `json:"rebound,omitempty"`
+	// These describe functions in languages with overloading. They serve the
+	// resolver and are not stored with a revision. Params holds the simple name
+	// of each type, "?" for a type parameter, and "..." after a variable list.
+	Params   []string `json:"params,omitempty"`
+	Returns  string   `json:"returns,omitempty"`
+	Static   bool     `json:"static,omitempty"`
+	Abstract bool     `json:"abstract,omitempty"`
+	Access   string   `json:"access,omitempty"` // "private", "package" or empty for wider.
 }
 
 type ImportRecord struct {
@@ -228,6 +236,10 @@ type CallSite struct {
 	Binding          CallBinding    `json:"binding,omitempty"`
 	Resolution       CallResolution `json:"resolution,omitempty"`
 	ResolutionReason string         `json:"resolution_reason,omitempty"`
+	// Args describes the type of each argument in the notation of the analyzer,
+	// empty when it is not known. TargetLine is where the compiler found the function in this file.
+	Args       []string `json:"args,omitempty"`
+	TargetLine int      `json:"target_line,omitempty"`
 }
 
 type CallBinding string

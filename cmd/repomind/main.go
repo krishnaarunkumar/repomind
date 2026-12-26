@@ -21,6 +21,7 @@ import (
 
 	"repomind/internal/analyzer"
 	goanalyzer "repomind/internal/analyzer/golang"
+	"repomind/internal/analyzer/java"
 	"repomind/internal/analyzer/javascript"
 	pythonanalyzer "repomind/internal/analyzer/python"
 	"repomind/internal/api"
@@ -82,7 +83,7 @@ func main() {
 }
 
 func newRegistry() *analyzer.Registry {
-	return analyzer.NewRegistry(append(javascript.New(), goanalyzer.New(), pythonanalyzer.New())...)
+	return analyzer.NewRegistry(append(javascript.New(), java.New(), goanalyzer.New(), pythonanalyzer.New())...)
 }
 
 func openStore(ctx context.Context) (config.Config, *postgres.Store, error) {

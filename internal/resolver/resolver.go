@@ -95,6 +95,7 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 		"python":     newPythonResolver(input, idx, files),
 		"javascript": js,
 		"typescript": js,
+		"java":       newJavaResolver(input),
 	}
 
 	seen := make(map[string]bool)

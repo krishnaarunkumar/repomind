@@ -4,7 +4,7 @@ Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and
 repository, records the evidence for each relationship, and reports what a change may affect.
 
 It is being built towards a hosted service that gives agents small, evidence-backed context for a
-task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript and TypeScript repositories from GitHub or a local disk and shows
+task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript, TypeScript and Java repositories from GitHub or a local disk and shows
 the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
 partial and what is planned.
 
@@ -29,7 +29,8 @@ accepts connections from your own computer only.
 | Go | Works | Yes | Linked by scope and by type within a file |
 | Python | Works | Yes | Linked by scope, import and class |
 | JavaScript, TypeScript | Works | Yes | Linked by the TypeScript compiler within a file, and across files by imports and declared types |
-| Java, C, C++, Rust | Planned | No | No |
+| Java | Works | Yes | Linked by the Eclipse compiler within a file, and across files by types and overload rules |
+| C, C++, Rust | Planned | No | No |
 
 ## How far to trust a result
 
@@ -56,7 +57,7 @@ You need Go 1.27, Node.js 26, Python 3.9 or later, Docker, and bubblewrap (Linux
 
 ```bash
 npm --prefix web ci
-npm --prefix analyzers/javascript ci --ignore-scripts
+make analyzers                     # programs that read other languages, built in Docker
 make build                         # dashboard and bin/repomind
 ```
 
