@@ -98,6 +98,8 @@ func (s *Server) Router() *gin.Engine {
 	repo.GET("/symbols", s.listSymbols)
 	repo.GET("/symbols/:symbol", s.getSymbol)
 	repo.GET("/graph", s.getGraph)
+	repo.GET("/folders", s.getFolders)
+	repo.GET("/folders/evidence", s.getFolderEvidence)
 	repo.POST("/impact", s.analyseImpact)
 	repo.GET("/search", s.search)
 	r.NoRoute(s.serveStatic)
@@ -272,6 +274,20 @@ func (s *Server) getGraph(c *gin.Context) {
 		Symbol: c.Query("symbol"), Depth: depth, Limit: limit, Confidence: c.DefaultQuery("confidence", "all"),
 	})
 	s.respond(c, http.StatusOK, data, err)
+}
+
+func (s *Server) getFolders(c *gin.Context) {
+	if t, ok := target(c); ok {
+		folders, err := s.service.Folders(c.Request.Context(), t)
+		s.respond(c, http.StatusOK, folders, err)
+	}
+}
+
+func (s *Server) getFolderEvidence(c *gin.Context) {
+	if t, ok := target(c); ok {
+		evidence, err := s.service.FolderEvidence(c.Request.Context(), t, c.Query("source"), c.Query("target"))
+		s.respond(c, http.StatusOK, evidence, err)
+	}
 }
 
 func (s *Server) analyseImpact(c *gin.Context) {

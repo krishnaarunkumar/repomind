@@ -367,6 +367,29 @@ func (s *Service) Graph(ctx context.Context, t Target, q GraphQuery) (domain.Gra
 	return g.Subgraph(ctx, root, q.Depth, q.Confidence, q.Limit)
 }
 
+// Folders summarises the repository by folder and the links between them.
+func (s *Service) Folders(ctx context.Context, t Target) (domain.FolderMap, error) {
+	rev, err := s.revision(ctx, t)
+	if err != nil {
+		return domain.FolderMap{}, err
+	}
+	return s.store.FolderMap(ctx, rev.ID)
+}
+
+const maxFolderUses = 200
+
+// FolderEvidence lists the imports and calls that make source use target.
+func (s *Service) FolderEvidence(ctx context.Context, t Target, source, target string) (domain.FolderEvidence, error) {
+	if source == target {
+		return domain.FolderEvidence{}, invalid("invalid_folders", "source and target must be two different folders")
+	}
+	rev, err := s.revision(ctx, t)
+	if err != nil {
+		return domain.FolderEvidence{}, err
+	}
+	return s.store.FolderEvidence(ctx, rev.ID, source, target, maxFolderUses)
+}
+
 type ImpactQuery struct {
 	Symbol    string
 	Direction string

@@ -28,7 +28,8 @@ browser ──> api ──> service ──> PostgreSQL <── worker ──> an
 - `internal/resolver`: turns calls and imports into relationships.
 - `internal/indexer`: runs the steps below.
 - `internal/jobs`: takes jobs from the queue.
-- `internal/graph`, `internal/search`: impact, graph views and ranking.
+- `internal/graph`, `internal/search`: impact, graph views and ranking. Links between folders are
+  counted in SQL, in `internal/store/postgres/folders.go`.
 - `internal/store/postgres`: all SQL.
 
 ## Indexing

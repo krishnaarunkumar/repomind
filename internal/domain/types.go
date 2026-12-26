@@ -422,6 +422,49 @@ type GraphData struct {
 	Truncated bool        `json:"truncated"`
 }
 
+// Folder is a directory that directly contains source files. Its path is empty
+// for the repository root.
+type Folder struct {
+	Path      string   `json:"path"`
+	Files     int      `json:"files"`
+	Lines     int      `json:"lines"`
+	Functions int      `json:"functions"`
+	Types     int      `json:"types"`
+	Languages []string `json:"languages"`
+}
+
+// FolderLink says that code in Source uses code in Target. When both Imports
+// and ConfirmedCalls are zero the link is only a guess.
+type FolderLink struct {
+	Source         string `json:"source"`
+	Target         string `json:"target"`
+	Imports        int    `json:"imports"`
+	ConfirmedCalls int    `json:"confirmed_calls"`
+	ProbableCalls  int    `json:"probable_calls"`
+}
+
+type FolderMap struct {
+	Folders []Folder     `json:"folders"`
+	Links   []FolderLink `json:"links"`
+}
+
+// FolderUse is one import or call between two folders.
+type FolderUse struct {
+	Kind       RelationKind `json:"kind"`
+	Confidence Confidence   `json:"confidence"`
+	Reason     string       `json:"reason"`
+	Caller     string       `json:"caller"`
+	Callee     string       `json:"callee"`
+	CalleeID   string       `json:"callee_id"`
+	File       string       `json:"file"`
+	Line       int          `json:"line"`
+}
+
+type FolderEvidence struct {
+	Uses  []FolderUse `json:"uses"`
+	Total int         `json:"total"`
+}
+
 type SymbolPage struct {
 	Symbols    []Symbol `json:"symbols"`
 	NextCursor string   `json:"next_cursor,omitempty"`

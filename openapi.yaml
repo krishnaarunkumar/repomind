@@ -361,6 +361,61 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/folders:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getFolders
+      summary: Get every source folder and the links between them
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+      responses:
+        "200":
+          description: Folders and links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderMap"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/folders/evidence:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    get:
+      operationId: getFolderEvidence
+      summary: List the imports and calls behind the link between two folders
+      parameters:
+        - $ref: "#/components/parameters/Revision"
+        - name: source
+          in: query
+          required: true
+          description: Folder that uses the other one; empty for the repository root
+          allowEmptyValue: true
+          schema:
+            type: string
+        - name: target
+          in: query
+          required: true
+          allowEmptyValue: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Evidence, confirmed first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FolderEvidence"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/impact:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -811,6 +866,83 @@ components:
           type: string
         truncated:
           type: boolean
+    Folder:
+      type: object
+      description: A directory that directly contains source files. The path is empty for the repository root
+      required: [path, files, lines, functions, types, languages]
+      properties:
+        path:
+          type: string
+        files:
+          type: integer
+        lines:
+          type: integer
+        functions:
+          type: integer
+        types:
+          type: integer
+        languages:
+          type: array
+          items:
+            type: string
+    FolderLink:
+      type: object
+      description: The source folder uses the target folder. A link with only probable calls is a guess
+      required: [source, target, imports, confirmed_calls, probable_calls]
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+        imports:
+          type: integer
+        confirmed_calls:
+          type: integer
+        probable_calls:
+          type: integer
+    FolderMap:
+      type: object
+      required: [folders, links]
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Folder"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/FolderLink"
+    FolderUse:
+      type: object
+      description: One import or call. For an import, callee is the imported file and callee_id is empty
+      required: [kind, confidence, reason, caller, callee, callee_id, file, line]
+      properties:
+        kind:
+          type: string
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        reason:
+          type: string
+        caller:
+          type: string
+        callee:
+          type: string
+        callee_id:
+          type: string
+        file:
+          type: string
+        line:
+          type: integer
+    FolderEvidence:
+      type: object
+      required: [uses, total]
+      properties:
+        uses:
+          type: array
+          items:
+            $ref: "#/components/schemas/FolderUse"
+        total:
+          type: integer
     ImpactPathNode:
       type: object
       required: [symbol_id, qualified_name, file, line]

@@ -249,6 +249,18 @@ func TestAPIRoutes(t *testing.T) {
 		t.Fatalf("graph: code=%d body=%+v", code, graphData)
 	}
 
+	foldersURL := fmt.Sprintf("%s/api/v1/repositories/%d/folders", ts.URL, repo.ID)
+	var folders domain.FolderMap
+	if code := doJSON(t, http.MethodGet, foldersURL, nil, &folders); code != http.StatusOK || len(folders.Folders) != 1 || folders.Folders[0].Files != 2 || folders.Links == nil {
+		t.Fatalf("folders: code=%d body=%+v", code, folders)
+	}
+	if code := doJSON(t, http.MethodGet, foldersURL+"/evidence?source=&target=lib", nil, nil); code != http.StatusOK {
+		t.Fatalf("folder evidence: code=%d", code)
+	}
+	if code := doJSON(t, http.MethodGet, foldersURL+"/evidence?source=a&target=a", nil, &errEnv); code != http.StatusBadRequest || errEnv.Error.Code != "invalid_folders" {
+		t.Fatalf("folder evidence for one folder: code=%d body=%+v", code, errEnv)
+	}
+
 	var impact domain.ImpactReport
 	if code := doJSON(t, http.MethodPost, fmt.Sprintf("%s/api/v1/repositories/%d/impact", ts.URL, repo.ID), map[string]string{"symbol": helperSym.Key, "revision": repoCommit(t, dir)[:7]}, &impact); code != http.StatusOK || len(impact.Direct) == 0 {
 		t.Fatalf("impact: code=%d body=%+v", code, impact)

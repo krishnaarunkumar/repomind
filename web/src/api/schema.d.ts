@@ -249,6 +249,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /** Get every source folder and the links between them */
+        get: operations["getFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{id}/folders/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        /** List the imports and calls behind the link between two folders */
+        get: operations["getFolderEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repositories/{id}/impact": {
         parameters: {
             query?: never;
@@ -468,6 +506,42 @@ export interface components {
             edges: components["schemas"]["GraphEdge"][];
             root?: string;
             truncated: boolean;
+        };
+        /** @description A directory that directly contains source files. The path is empty for the repository root */
+        Folder: {
+            path: string;
+            files: number;
+            lines: number;
+            functions: number;
+            types: number;
+            languages: string[];
+        };
+        /** @description The source folder uses the target folder. A link with only probable calls is a guess */
+        FolderLink: {
+            source: string;
+            target: string;
+            imports: number;
+            confirmed_calls: number;
+            probable_calls: number;
+        };
+        FolderMap: {
+            folders: components["schemas"]["Folder"][];
+            links: components["schemas"]["FolderLink"][];
+        };
+        /** @description One import or call. For an import, callee is the imported file and callee_id is empty */
+        FolderUse: {
+            kind: string;
+            confidence: components["schemas"]["Confidence"];
+            reason: string;
+            caller: string;
+            callee: string;
+            callee_id: string;
+            file: string;
+            line: number;
+        };
+        FolderEvidence: {
+            uses: components["schemas"]["FolderUse"][];
+            total: number;
         };
         ImpactPathNode: {
             symbol_id: string;
@@ -933,6 +1007,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphData"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getFolders: {
+        parameters: {
+            query?: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Folders and links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderMap"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getFolderEvidence: {
+        parameters: {
+            query: {
+                /** @description A revision ID, or at least seven characters of an indexed commit */
+                revision?: components["parameters"]["Revision"];
+                /** @description Folder that uses the other one; empty for the repository root */
+                source: string;
+                target: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evidence, confirmed first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderEvidence"];
                 };
             };
             400: components["responses"]["Error"];
