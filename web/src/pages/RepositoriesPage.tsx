@@ -8,6 +8,7 @@ import { AddRepository } from '../components/AddRepository';
 import { BranchField } from '../components/BranchField';
 import { Skyline } from '../city/Skyline';
 import { EmptyState, ErrorNotice, ProgressBar, Spinner, StatusPill, formatNumber, middleTruncate, phaseLabel, shortSha, timeAgo } from '../components/legacy';
+import { MeaningSwitch } from '@/components/MeaningSwitch';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 
@@ -117,6 +118,8 @@ function RepoCard({
           </div>
         )}
         {failed && !indexing && <ErrorNotice message={job?.error || 'The last index did not complete. Check that the path is still accessible.'} />}
+
+        {repo.access === 'ok' && counts && <MeaningSwitch repo={repo} disabled={busy || indexing} />}
 
         <div className="mt-auto flex flex-wrap items-center gap-1">
           {repo.access !== 'ok' ? null : neverIndexed ? (

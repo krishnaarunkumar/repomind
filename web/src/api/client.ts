@@ -83,6 +83,7 @@ export const api = {
   githubRepositories: () => unwrap(client.GET('/api/v1/github/repositories')),
   branches: (repository: string) => unwrap(client.GET('/api/v1/github/branches', { params: { query: { repository } } })),
   addRepository: (body: NewRepository) => unwrap(client.POST('/api/v1/repositories', { body })),
+  setMeaning: (id: number, meaning: boolean) => unwrap(client.PATCH('/api/v1/repositories/{id}', { params: repository(id), body: { meaning } })),
   deleteRepository: (id: number) =>
     unwrap(client.DELETE('/api/v1/repositories/{id}', { params: repository(id) })),
   startIndex: (id: number, mode: IndexMode, ref?: string) =>

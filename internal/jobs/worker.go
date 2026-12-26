@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"repomind/internal/domain"
+	"repomind/internal/embed"
 	"repomind/internal/github"
 	"repomind/internal/indexer"
 	"repomind/internal/store/postgres"
@@ -26,13 +27,14 @@ const (
 
 // Worker claims jobs one at a time. Any number of workers can share a queue.
 type Worker struct {
-	id      string
-	store   *postgres.Store
-	indexer *indexer.Service
-	log     *slog.Logger
-	github  *github.Client
-	limits  github.Limits
-	workDir string
+	id         string
+	store      *postgres.Store
+	indexer    *indexer.Service
+	log        *slog.Logger
+	github     *github.Client
+	limits     github.Limits
+	workDir    string
+	embeddings *embed.Meter
 }
 
 // UseGitHub lets the worker index GitHub repositories. Downloads go into
@@ -163,6 +165,9 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 		if err == nil {
 			err = w.saveHistory(ctx, repo, func() ([]domain.Commit, string, error) { return localHistory(ctx, repo.Path) })
 		}
+		if err == nil {
+			err = w.saveMeaning(ctx, repo, repo.Path, summary.RevisionID, progress)
+		}
 		return summary, err
 	}
 	if w.github == nil {
@@ -187,6 +192,9 @@ func (w *Worker) index(ctx context.Context, job domain.IndexJob) (domain.IndexSu
 			}
 			return w.github.History(ctx, repo.Path, repo.GitHubID, commit, known)
 		})
+	}
+	if err == nil {
+		err = w.saveMeaning(ctx, repo, dir, summary.RevisionID, progress)
 	}
 	return summary, err
 }

@@ -29,6 +29,7 @@ import (
 	"repomind/internal/api"
 	"repomind/internal/config"
 	"repomind/internal/domain"
+	"repomind/internal/embed"
 	"repomind/internal/github"
 	"repomind/internal/indexer"
 	"repomind/internal/jobs"
@@ -144,7 +145,14 @@ func newWorker(ctx context.Context, cfg config.Config, store *postgres.Store, lo
 	if cfg.GitHub != nil {
 		worker.UseGitHub(newGitHub(cfg.GitHub), github.DefaultLimits(cfg.MaxFileBytes), cfg.DownloadDir)
 	}
+	if cfg.Embeddings != nil {
+		worker.UseEmbeddings(newEmbeddings(cfg.Embeddings, store))
+	}
 	return worker, nil
+}
+
+func newEmbeddings(cfg *config.Embeddings, store *postgres.Store) *embed.Meter {
+	return embed.NewMeter(embed.NewVoyage(cfg.Key, cfg.Model), store, cfg.MonthlyTokens)
 }
 
 func newGitHub(cfg *config.GitHub) *github.Client {
@@ -174,6 +182,10 @@ func runServe(ctx context.Context, log *slog.Logger, args []string) error {
 		background.Go(func() { _ = worker.Run(ctx) })
 	}
 	svc := service.New(store, newRegistry(), cfg.LocalRoots)
+	if cfg.Embeddings != nil {
+		svc.EnableEmbeddings(newEmbeddings(cfg.Embeddings, store))
+		log.Info("search by meaning can be turned on for a repository", "model", cfg.Embeddings.Model, "monthly_tokens", cfg.Embeddings.MonthlyTokens)
+	}
 	signIn := api.SignIn{PublicURL: cfg.PublicURL}
 	if cfg.GitHub == nil {
 		log.Warn("GitHub is not configured: there is no sign-in, and anyone who can reach this server can use it")

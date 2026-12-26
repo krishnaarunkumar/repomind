@@ -67,10 +67,10 @@ func copySnapshot(ctx context.Context, tx pgx.Tx, rev int64, snap domain.Snapsho
 				return []any{rev, f.ID, f.RelPath, f.Language, f.ContentHash, f.SizeBytes, f.LineCount, f.ParseStatus, list(f.Words)}
 			})},
 		{"symbols", []string{"revision_id", "id", "key", "file_id", "parent_id", "kind", "name", "qualified_name", "ordinal",
-			"start_line", "end_line", "signature", "doc", "content_hash", "words"},
+			"start_line", "end_line", "signature", "doc", "content_hash", "words", "text_hash"},
 			source(snap.Symbols, func(y domain.Symbol) []any {
 				return []any{rev, y.ID, y.Key, y.FileID, y.ParentSymbolID, y.Kind, y.Name, y.QualifiedName, y.Ordinal,
-					y.StartLine, y.EndLine, y.Signature, y.Doc, y.ContentHash, list(y.Words)}
+					y.StartLine, y.EndLine, y.Signature, y.Doc, y.ContentHash, list(y.Words), y.TextHash}
 			})},
 		{"imports", []string{"revision_id", "id", "file_id", "raw_path", "imported_name", "alias", "resolved_file_id", "line"},
 			source(snap.Imports, func(i domain.ImportRecord) []any {

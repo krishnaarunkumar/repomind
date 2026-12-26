@@ -104,6 +104,9 @@ func (s *Service) Context(ctx context.Context, t Target, q ContextQuery) (domain
 		}
 		return out
 	}
+	if err := s.addMeaning(ctx, repo, rev, q.Task, &in); err != nil {
+		return none, err
+	}
 	source, done := s.source(ctx, t.Who, repo, rev, files)
 	defer done()
 	pack, err := contextpack.Build(ctx, in, contextpack.Request{

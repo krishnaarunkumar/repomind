@@ -15,6 +15,7 @@ import (
 
 	"repomind/internal/analyzer"
 	"repomind/internal/domain"
+	"repomind/internal/embed"
 	"repomind/internal/graph"
 	"repomind/internal/search"
 	"repomind/internal/store/postgres"
@@ -53,6 +54,8 @@ type Service struct {
 	localRoots []string
 	// hub is nil when the server has no GitHub App, and so no sign-in.
 	hub *hub
+	// embeddings is nil without a key.
+	embeddings *embed.Meter
 }
 
 func New(store *postgres.Store, registry *analyzer.Registry, localRoots []string) *Service {
@@ -80,7 +83,7 @@ func (s *Service) Repositories(ctx context.Context, who Actor) ([]domain.Repo, e
 			var known *Error
 			switch {
 			case err == nil:
-				repos[i].Access = domain.AccessOK
+				repos[i] = s.ready(repos[i])
 				return
 			case errors.As(err, &known) && known.Code == "no_access":
 				repos[i].Access = domain.AccessDenied
@@ -107,7 +110,7 @@ func (s *Service) Repository(ctx context.Context, who Actor, id int64) (domain.R
 	if err := s.checkAccess(ctx, who, repo); err != nil {
 		return domain.Repo{}, err
 	}
-	repo.Access = domain.AccessOK
+	repo = s.ready(repo)
 	return repo, nil
 }
 
@@ -131,7 +134,7 @@ func (s *Service) AddLocalRepository(ctx context.Context, who Actor, path string
 	if errors.Is(err, domain.ErrConflict) {
 		return repo, conflict("repo_exists", "this repository is already registered")
 	}
-	repo.Access = domain.AccessOK
+	repo = s.ready(repo)
 	return repo, err
 }
 

@@ -317,7 +317,7 @@ func (s *Service) AddGitHubRepository(ctx context.Context, who Actor, repository
 	if errors.Is(err, domain.ErrConflict) {
 		return repo, conflict("repo_exists", "this repository is already registered")
 	}
-	repo.Access = domain.AccessOK
+	repo = s.ready(repo)
 	return repo, err
 }
 

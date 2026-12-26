@@ -11,7 +11,7 @@ import (
 // SaveHistory replaces the stored commits of a repository. note says what they
 // do not cover.
 func (s *Store) SaveHistory(ctx context.Context, repoID int64, commits []domain.Commit, note string) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE repositories SET history_note = $2 WHERE id = $1`, repoID, note); err != nil {
 			return err
 		}
@@ -36,6 +36,12 @@ func (s *Store) SaveHistory(ctx context.Context, repoID int64, commits []domain.
 		_, err := tx.CopyFrom(ctx, pgx.Identifier{"commit_files"}, []string{"repository_id", "hash", "path", "old_path", "status"}, pgx.CopyFromRows(files))
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	// As in SaveSnapshot. Without this the first question took over a minute.
+	_, err = s.pool.Exec(ctx, `ANALYZE commits, commit_files`)
+	return err
 }
 
 // StoredCommits returns the commits of a repository with all their files.

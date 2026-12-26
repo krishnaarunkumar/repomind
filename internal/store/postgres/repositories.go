@@ -43,7 +43,7 @@ func (s *Store) CreateRepo(ctx context.Context, workspace int64, provider domain
 
 func (s *Store) repos(ctx context.Context, where string, args ...any) ([]domain.Repo, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, provider, location, name, ref, private, COALESCE(github_id, 0), status, created_at, current_revision_id
+		SELECT id, provider, location, name, ref, private, COALESCE(github_id, 0), status, created_at, current_revision_id, meaning, meaning_note
 		FROM repositories WHERE `+where+` ORDER BY created_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (s *Store) repos(ctx context.Context, where string, args ...any) ([]domain.
 	for rows.Next() {
 		var r domain.Repo
 		var revision *int64
-		if err := rows.Scan(&r.ID, &r.Provider, &r.Path, &r.Name, &r.Ref, &r.Private, &r.GitHubID, &r.Status, &r.CreatedAt, &revision); err != nil {
+		if err := rows.Scan(&r.ID, &r.Provider, &r.Path, &r.Name, &r.Ref, &r.Private, &r.GitHubID, &r.Status, &r.CreatedAt, &revision, &r.Meaning, &r.MeaningNote); err != nil {
 			rows.Close()
 			return nil, err
 		}

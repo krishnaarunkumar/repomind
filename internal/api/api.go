@@ -114,6 +114,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.POST("/repositories", s.createRepository)
 	repo := v1.Group("/repositories/:id")
 	repo.GET("", s.getRepository)
+	repo.PATCH("", s.changeRepository)
 	repo.DELETE("", s.deleteRepository)
 	repo.POST("/index", s.startIndex)
 	repo.GET("/index-status", s.indexStatus)
@@ -218,6 +219,25 @@ func (s *Server) getRepository(c *gin.Context) {
 		repo, err := s.service.Repository(c.Request.Context(), actor(c), id)
 		s.respond(c, http.StatusOK, repo, err)
 	}
+}
+
+func (s *Server) changeRepository(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Meaning *bool `json:"meaning"`
+	}
+	if !bindBody(c, &body) {
+		return
+	}
+	if body.Meaning == nil {
+		fail(c, http.StatusBadRequest, "nothing_to_change", "meaning is required")
+		return
+	}
+	repo, err := s.service.SetMeaning(c.Request.Context(), actor(c), id, *body.Meaning)
+	s.respond(c, http.StatusOK, repo, err)
 }
 
 func (s *Server) deleteRepository(c *gin.Context) {

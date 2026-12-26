@@ -30,6 +30,12 @@ x-github: &github
   REPOMIND_GITHUB_CLIENT_SECRET: ${REPOMIND_GITHUB_CLIENT_SECRET:-}
   REPOMIND_GITHUB_PRIVATE_KEY_FILE: ${REPOMIND_GITHUB_PRIVATE_KEY_FILE:+/run/secrets/github-app.pem}
 
+# Empty means that no code leaves this server.
+x-embeddings: &embeddings
+  REPOMIND_VOYAGE_API_KEY: ${REPOMIND_VOYAGE_API_KEY:-}
+  REPOMIND_EMBEDDING_MODEL: ${REPOMIND_EMBEDDING_MODEL:-}
+  REPOMIND_EMBEDDING_MONTHLY_TOKENS: ${REPOMIND_EMBEDDING_MONTHLY_TOKENS:-}
+
 services:
   postgres:
     image: pgvector/pgvector:1.0.0-pg18-trixie
@@ -65,7 +71,7 @@ services:
     <<: *app
     command: [serve]
     environment:
-      <<: [*database, *github]
+      <<: [*database, *github, *embeddings]
       REPOMIND_GITHUB_WEBHOOK_SECRET: ${REPOMIND_GITHUB_WEBHOOK_SECRET:-}
       REPOMIND_PUBLIC_URL: ${REPOMIND_PUBLIC_URL:-http://localhost:${REPOMIND_PORT:-8080}}
       REPOMIND_ADDR: 0.0.0.0:8080
@@ -101,7 +107,7 @@ services:
     <<: *app
     command: [worker]
     environment:
-      <<: [*database, *github]
+      <<: [*database, *github, *embeddings]
       REPOMIND_SANDBOX: container
       REPOMIND_ANALYZER_SOCKET: /run/repomind/analyzer.sock
       REPOMIND_LOCAL_ROOTS: /repos

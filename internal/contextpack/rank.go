@@ -139,6 +139,8 @@ type Input struct {
 	// Meaning holds how close a symbol is to the task by an embedding model, from
 	// 0 to 1. It is empty without one.
 	Meaning map[int64]float64
+	// Notes are limits that the caller knows of.
+	Notes []string
 	// Focus is what the user chose to start from.
 	Focus     map[int64]bool
 	Languages []string

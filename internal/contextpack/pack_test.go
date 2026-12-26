@@ -216,6 +216,15 @@ func TestStartingPointAndNames(t *testing.T) {
 	}
 }
 
+func TestANameCountsMoreThanAMention(t *testing.T) {
+	p := build(map[string]string{
+		"invoice/a.go": "func Mention() {\n\tinvoice(1)\n}\n", "b.go": "func PrintInvoice() {\n\twrite(1)\n}\n",
+	}, []string{"invoice/a.go Mention 1 3", "b.go PrintInvoice 1 3"})
+	if got := sources(p.pack(t, "Make the invoice shorter", 2000)); got != "PrintInvoice Mention" {
+		t.Fatalf("order: %s", got)
+	}
+}
+
 func TestProductNamesAreNoCode(t *testing.T) {
 	for text, want := range map[string]int{"Sign in with GitHub": 0, "Fix parseTask": 1, "Fix JsonAdapter": 1, "Add HTTP": 0, "see web/server.go": 1} {
 		if got := ParseTask(text).names; len(got) != want {

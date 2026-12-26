@@ -100,6 +100,12 @@ type Repo struct {
 	Access    Access     `json:"access"`
 	Status    RepoStatus `json:"status"`
 	CreatedAt time.Time  `json:"created_at"`
+	// Meaning tells that code of this repository may be sent to the embedding
+	// service. MeaningNote says what search by meaning does not cover.
+	Meaning     bool   `json:"meaning"`
+	MeaningNote string `json:"meaning_note,omitempty"`
+	// MeaningAvailable tells whether this server has an embedding service.
+	MeaningAvailable bool `json:"meaning_available"`
 	// Revision is the snapshot that queries use by default. It is nil until the
 	// first index run succeeds.
 	Revision *Revision `json:"revision"`
@@ -207,6 +213,8 @@ type Symbol struct {
 	Doc                 string     `json:"doc,omitempty"`
 	File                string     `json:"file,omitempty"`
 	Language            string     `json:"language,omitempty"`
+	// TextHash names the text that stands for it in a search by meaning.
+	TextHash string `json:"-"`
 	// Words are the stems of the words in the code.
 	Words []string `json:"-"`
 	// Bases and AssignedAttributes describe classes for the resolver.

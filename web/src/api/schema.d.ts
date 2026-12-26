@@ -234,7 +234,11 @@ export interface paths {
         delete: operations["deleteRepository"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Turn search by meaning on or off
+         * @description When it is on, index runs send the code of this repository to the embedding service of the server, and context packs send the task. Turning it off deletes the vectors.
+         */
+        patch: operations["changeRepository"];
         trace?: never;
     };
     "/api/v1/repositories/{id}/index": {
@@ -689,6 +693,12 @@ export interface components {
             status: "registered" | "indexing" | "ready" | "error";
             /** Format: date-time */
             created_at: string;
+            /** @description Whether code of this repository may be sent to the embedding service. */
+            meaning: boolean;
+            /** @description What search by meaning does not cover yet. */
+            meaning_note?: string;
+            /** @description Whether this server has an embedding service. */
+            meaning_available: boolean;
             /** @description The current revision, or null before the first successful index run. */
             revision: components["schemas"]["Revision"] | null;
         };
@@ -1451,6 +1461,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    changeRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    meaning: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Repository */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Repository"];
+                };
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

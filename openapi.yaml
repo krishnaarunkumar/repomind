@@ -302,6 +302,43 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeRepository
+      summary: Turn search by meaning on or off
+      description: >-
+        When it is on, index runs send the code of this repository to the embedding service of the server, and context packs
+        send the task. Turning it off deletes the vectors.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [meaning]
+              properties:
+                meaning:
+                  type: boolean
+      responses:
+        "200":
+          description: Repository
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repository"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
     delete:
       operationId: deleteRepository
       summary: Delete a repository's index
@@ -1201,7 +1238,7 @@ components:
           type: boolean
     Repository:
       type: object
-      required: [id, provider, path, name, ref, private, access, status, created_at, revision]
+      required: [id, provider, path, name, ref, private, access, status, created_at, meaning, meaning_available, revision]
       properties:
         id:
           type: integer
@@ -1227,6 +1264,15 @@ components:
         created_at:
           type: string
           format: date-time
+        meaning:
+          type: boolean
+          description: Whether code of this repository may be sent to the embedding service.
+        meaning_note:
+          type: string
+          description: What search by meaning does not cover yet.
+        meaning_available:
+          type: boolean
+          description: Whether this server has an embedding service.
         revision:
           description: The current revision, or null before the first successful index run.
           nullable: true

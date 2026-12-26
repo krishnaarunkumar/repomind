@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,13 @@ type Config struct {
 	PublicURL string
 	// GitHub is nil when no GitHub App is configured. There is no sign-in then.
 	GitHub *GitHub
+	// Embeddings is nil without a key. No code leaves the server then.
+	Embeddings *Embeddings
+}
+
+type Embeddings struct {
+	Key, Model    string
+	MonthlyTokens int
 }
 
 type GitHub struct {
@@ -49,6 +57,8 @@ const (
 	SandboxBubblewrap = "bubblewrap"
 	SandboxContainer  = "container"
 )
+
+var embeddingModel = regexp.MustCompile(`^voyage-[a-z0-9.-]{1,40}$`)
 
 func Load() (Config, error) {
 	var problems []error
@@ -95,6 +105,13 @@ func Load() (Config, error) {
 	var err error
 	if cfg.GitHub, err = loadGitHub(); err != nil {
 		problems = append(problems, err)
+	}
+	monthly := number("REPOMIND_EMBEDDING_MONTHLY_TOKENS", 10_000_000, 1000, 2_000_000_000)
+	if key := os.Getenv("REPOMIND_VOYAGE_API_KEY"); key != "" {
+		cfg.Embeddings = &Embeddings{Key: key, Model: env("REPOMIND_EMBEDDING_MODEL", "voyage-code-4"), MonthlyTokens: monthly}
+		if !embeddingModel.MatchString(cfg.Embeddings.Model) {
+			problems = append(problems, errors.New("REPOMIND_EMBEDDING_MODEL must be the name of a Voyage model, such as voyage-code-4"))
+		}
 	}
 	switch cfg.Sandbox {
 	case SandboxBubblewrap:

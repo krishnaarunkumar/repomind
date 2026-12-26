@@ -106,7 +106,7 @@ func Build(ctx context.Context, in Input, req Request) (domain.ContextPack, erro
 			return b.pack, err
 		}
 	}
-	b.notes(in, relevant, chosen)
+	b.notes(in, chosen)
 	b.pack.Text = b.render(head, req.Budget)
 	if used := Tokens(b.pack.Text); used <= req.Budget {
 		b.pack.Sections["notes"] += used - b.pack.Tokens - reserve
@@ -484,8 +484,9 @@ func (b *builder) surroundings(ctx context.Context, in Input, req Request, chose
 
 func last(qualified string) string { return qualified[strings.LastIndexAny(qualified, ".:/")+1:] }
 
-func (b *builder) notes(in Input, relevant, chosen []*candidate) {
+func (b *builder) notes(in Input, chosen []*candidate) {
 	add := func(text string) { b.pack.Limitations = append(b.pack.Limitations, text) }
+	b.pack.Limitations = append(b.pack.Limitations, in.Notes...)
 	if len(chosen) == 0 {
 		add("Nothing in this repository matches the words of the task. Use names from the code, or choose a starting point.")
 	}
@@ -501,7 +502,7 @@ func (b *builder) notes(in Input, relevant, chosen []*candidate) {
 	if n := len(b.pack.Unresolved); n > 0 {
 		add("Some calls with matching names could not be linked and may use this code.")
 	}
-	if len(in.Meaning) == 0 {
+	if len(in.Meaning) == 0 && len(in.Notes) == 0 {
 		add("Code was found by words and relationships, not by meaning. Code that uses other words for the same thing can be missing.")
 	}
 }
