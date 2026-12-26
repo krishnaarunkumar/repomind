@@ -17,10 +17,12 @@ type binder struct {
 	info    *types.Info
 	pkg     *ast.Scope
 	imports map[string]string
+	own     *types.Package
+	ownPath string
 }
 
-func newBinder(file *ast.File, info *types.Info) *binder {
-	b := &binder{info: info, pkg: file.Scope, imports: make(map[string]string)}
+func newBinder(file *ast.File, info *types.Info, own *types.Package, ownPath string) *binder {
+	b := &binder{info: info, own: own, ownPath: ownPath, pkg: file.Scope, imports: make(map[string]string)}
 	for _, spec := range file.Imports {
 		raw, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
@@ -83,10 +85,18 @@ func (b *binder) classifySelector(sel *ast.SelectorExpr, receiver *ast.Object) (
 		if !isFunc {
 			return callee, domain.BindingFunctionValue, ""
 		}
-		if types.IsInterface(selection.Recv()) || declaredOnInterface(fn) {
-			return callee, domain.BindingInterface, objectQN(fn)
+		// An unknown embedded type could have a method that comes first.
+		if len(selection.Index()) > 1 && embedsUnknown(selection.Recv(), len(selection.Index())) {
+			return callee, domain.BindingValue, ""
 		}
-		if qn := objectQN(fn); qn != "" {
+		qn := typeQN(fn.Signature().Recv().Type(), b.own, b.ownPath)
+		if qn != "" {
+			qn += "." + fn.Name()
+		}
+		if types.IsInterface(fn.Signature().Recv().Type()) {
+			return callee, domain.BindingInterface, qn
+		}
+		if qn != "" {
 			return callee, domain.BindingTyped, qn
 		}
 	}
@@ -108,11 +118,6 @@ func (b *binder) classifySelector(sel *ast.SelectorExpr, receiver *ast.Object) (
 		return callee, domain.BindingSelf, ""
 	}
 	return callee, domain.BindingValue, ""
-}
-
-func declaredOnInterface(fn *types.Func) bool {
-	sig, ok := fn.Type().(*types.Signature)
-	return ok && sig.Recv() != nil && types.IsInterface(sig.Recv().Type())
 }
 
 func rootIdent(expr ast.Expr) *ast.Ident {

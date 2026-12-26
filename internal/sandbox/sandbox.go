@@ -65,10 +65,17 @@ type pipeSession struct {
 	rw     io.ReadWriter
 	stop   func() error
 	broken bool
+	sent   string // The key of the surrounding files that the process has.
 }
 
 func (p *pipeSession) Analyze(ctx context.Context, input domain.FileInput) (*domain.ParseResult, error) {
-	res, err := p.roundTrip(ctx, request{File: &input})
+	// Files of one package share their surroundings, which are sent once.
+	short := input
+	if input.HeadersKey != "" && input.HeadersKey == p.sent {
+		short.Headers = nil
+	}
+	p.sent = input.HeadersKey
+	res, err := p.roundTrip(ctx, request{File: &short})
 	if err != nil {
 		return nil, err
 	}

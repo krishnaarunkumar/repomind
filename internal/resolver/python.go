@@ -15,11 +15,24 @@ type pyResolver struct {
 	modules     map[string]int64
 	starImports map[int64][]domain.ImportRecord
 	bases       map[string][]classRef
+	classes     []domain.Symbol
 	descendants map[string][]string
 }
 
 // classRef is a resolved base class. An empty name means it is not in the
 // repository or could not be identified.
+func (r *pyResolver) relations() []relation {
+	return declaredBases(r.classes, func(s domain.Symbol) (out []typeRef) {
+		for _, b := range r.bases[s.QualifiedName] {
+			// A module that is defined twice gives no certain target.
+			if list := r.idx.byQN[qnKey("python", b.qn)]; b.qn != "" && len(list) > 0 {
+				out = append(out, typeRef{list[0].ID, b.certain && len(list) == 1 && len(r.idx.byQN[qnKey("python", s.QualifiedName)]) == 1})
+			}
+		}
+		return out
+	})
+}
+
 type classRef struct {
 	qn      string
 	certain bool
@@ -47,6 +60,7 @@ func newPythonResolver(input Input, idx symbolIndex, files map[int64]domain.File
 		if sym.Language != "python" || sym.Kind != domain.KindClass {
 			continue
 		}
+		r.classes = append(r.classes, sym)
 		for _, ref := range sym.Bases {
 			base := classRef{}
 			if t, ok := r.follow(files[sym.FileID], ref); ok && t.symbol.Kind == domain.KindClass {

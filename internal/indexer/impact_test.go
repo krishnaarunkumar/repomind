@@ -96,8 +96,8 @@ func (B) Save() {}
 
 func run(s Saver) { s.Save() }
 `}, "ex.com/i.A.Save", "downstream")
-	if report.Outcome != domain.ImpactPossible || sites(report.UnresolvedCalls) != "a.go:13 s.Save" {
-		t.Fatalf("outcome=%s unresolved=%s", report.Outcome, sites(report.UnresolvedCalls))
+	if report.Outcome != domain.ImpactPossible || len(report.ProbablePaths) != 1 || report.ProbablePaths[0].Reason != "implementing_method" {
+		t.Fatalf("outcome=%s probable=%+v", report.Outcome, report.ProbablePaths)
 	}
 }
 

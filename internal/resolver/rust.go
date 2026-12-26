@@ -29,7 +29,8 @@ type rustResolver struct {
 	statics map[*rustModule]map[string]rustType
 	methods map[int64]map[string][]rustMethod // By type or trait.
 	traits  map[int64][]int64                 // What a type implements, and what a trait requires.
-	outside map[int64]bool                    // Has traits from other crates.
+	unsure  map[[2]int64]bool
+	outside map[int64]bool // Has traits from other crates.
 	impls   map[int64]map[string][]domain.Symbol
 	blanket map[int64]bool
 	byName  map[string][]domain.Symbol
@@ -69,7 +70,7 @@ func newRustResolver(input Input) *rustResolver {
 		modules: make(map[string]*rustModule), byID: make(map[int64]domain.Symbol), home: make(map[int64]*rustModule),
 		fields: make(map[int64]map[string]rustType), aliases: make(map[int64]rustType), deref: make(map[int64]rustType),
 		statics: make(map[*rustModule]map[string]rustType), methods: make(map[int64]map[string][]rustMethod), traits: make(map[int64][]int64),
-		outside: make(map[int64]bool), impls: make(map[int64]map[string][]domain.Symbol), blanket: make(map[int64]bool), byName: make(map[string][]domain.Symbol),
+		unsure: make(map[[2]int64]bool), outside: make(map[int64]bool), impls: make(map[int64]map[string][]domain.Symbol), blanket: make(map[int64]bool), byName: make(map[string][]domain.Symbol),
 	}
 	var order []domain.FileMeta
 	for _, f := range input.Files {
@@ -451,6 +452,10 @@ func (r *rustResolver) rest(at rustFound, parts []string, depth int, seen map[st
 
 func (r *rustResolver) buildTypes(files []domain.FileMeta) {
 	at := func(file int64, inline string) *rustModule { return r.modules[rustPlace(file, inline)] }
+	sure := func(m *rustModule, text string) bool {
+		f := r.follow(m, text, 0, map[string]bool{})
+		return f.certain && len(f.kept(func(s domain.Symbol) bool { return s.Kind.IsType() })) == 1
+	}
 	one := func(m *rustModule, text string) (int64, bool) {
 		if m == nil || text == "" {
 			return 0, false
@@ -508,6 +513,7 @@ func (r *rustResolver) buildTypes(files []domain.FileMeta) {
 					r.blanket[trait] = true
 				case id != 0 && trait != 0:
 					r.traits[id] = append(r.traits[id], trait)
+					r.unsure[[2]int64{id, trait}] = !sure(m, v.Type) || !sure(m, name)
 				case id != 0 && (foreign || trait == 0):
 					r.outside[id] = true
 				}
@@ -521,6 +527,7 @@ func (r *rustResolver) buildTypes(files []domain.FileMeta) {
 				for _, base := range s.Bases {
 					if id, _ := one(m, base); id != 0 {
 						r.traits[s.ID] = append(r.traits[s.ID], id)
+						r.unsure[[2]int64{s.ID, id}] = !sure(m, base)
 					} else {
 						r.outside[s.ID] = true
 					}
@@ -845,6 +852,21 @@ var (
 	rustDerived = strings.Fields("clone fmt eq ne cmp partial_cmp hash default into try_into from try_from to_string to_owned borrow borrow_mut as_ref as_mut type_id serialize deserialize parse into_iter map filter collect next iter boxed read write flush poll")
 	rustPrelude = strings.Fields("Some Ok Err None Box String Vec Option Result Default drop From Into Iterator ToString Clone")
 )
+
+func (r *rustResolver) relations() []relation {
+	var list []domain.Symbol
+	for _, s := range r.input.Symbols {
+		if s.Language == "rust" {
+			list = append(list, s)
+		}
+	}
+	return declaredBases(list, func(s domain.Symbol) (out []typeRef) {
+		for _, id := range r.traits[s.ID] {
+			out = append(out, typeRef{id, !r.unsure[[2]int64{s.ID, id}]})
+		}
+		return out
+	})
+}
 
 func (r *rustResolver) importTarget(file domain.FileMeta, imp domain.ImportRecord) (string, int64) {
 	m := r.modules[rustPlace(file.ID, imp.ImportedName)]

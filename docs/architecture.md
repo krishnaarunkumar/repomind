@@ -61,12 +61,15 @@ one declaration fits. A matching name is never enough. Every call site is stored
 | A Python local assigned once from a known class | Confirmed on that class |
 | `super()` or an inherited Python method | Confirmed when every base involved is known |
 | A receiver of unknown type | Probable if one method in the repository has that name, else unresolved |
-| A Go interface method | Probable or unresolved; the target is dynamic |
+| A Go interface method | Confirmed for the declaration in the interface, probable for each implementation |
 | A parameter or variable holding a function | Unresolved |
 | A name bound more than once | Probable or unresolved |
 
-Go: the parser's file scopes detect shadowed functions, receivers and import names. A type in call
-position is a conversion, not a call. Names declared more than once (build tags) stay unresolved.
+Go: a file is type-checked with its package and the packages of the repository that it imports, which the worker
+sends along. A change in one of them makes the files that see it analysed again. The parser's file scopes detect shadowed functions, receivers and import names. A type in call
+position is a conversion, not a call. A name that several files declare
+for different builds is probable for each of them. Third-party packages are not read, so their types stay
+unknown.
 
 Python:
 
@@ -125,14 +128,22 @@ then the result of `find`, without its error". The resolver builds the module tr
 - `Cargo.toml` is read line by line for names, paths and dependencies. Unusual TOML layouts are missed, which
   leaves calls unresolved.
 
+### Inheritance and interfaces
+
+`inherits` and `implements` edges join types. They are confirmed when the source names the base and one
+declaration fits. In Go no source line names an interface, so the names and full signatures of the methods are
+compared, as the compiler does, also when neither package knows the other. An embedded type from a library
+could add or hide methods, so then the edge is probable. A Go interface that only embeds interfaces from
+libraries has no edges.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
 
 | Code | Method | Result |
 | --- | --- | --- |
-| gin v1.10.1 (Go) | Every edge compared with the Go type checker | 1490 of 1490 correct, 7 not comparable |
-| RepoMind (Go) | Every edge compared with the Go type checker | 555 of 555 correct, 10 not comparable |
+| gin v1.10.1, Caddy, RepoMind (Go) | Every edge compared with the Go type checker on the whole project with its real dependencies | 14,740 of 14,740 correct, 98 not comparable |
+| The same, `implements` edges | The same | 669 of 669 correct. 8 not comparable: Windows-only files and a nested module, correct by reading. 1 missing |
 | Express 5.1, Zod 3.24, Excalidraw 0.18, RepoMind's dashboard | Every edge compared with the TypeScript compiler on the whole project | 18,772 of 18,773 correct, then the cause was fixed |
 | Gson 2.13, Commons Lang 3.18, Spring Petclinic (Java) | Every edge compared with `javac` on the whole project | 39,890 of 39,890 correct, 2,044 not comparable. In 5 more, RepoMind names the method of the constructed object where `javac` names the interface |
 | Redis 7.4 (C), LevelDB 1.23 (C++) | Every edge compared with a newer Clang that has the real system headers and include paths | 31,632 of 31,632 correct |
@@ -144,13 +155,12 @@ For `confirmed` call edges, measured on 2026-12-26:
 The Rust row is weaker evidence than the rows that use a compiler: a wrong method with the same name and
 number of arguments would pass the comparison, and only reading would find it.
 
-The Go rows were measured after the move to PostgreSQL. Edges that could not be compared are in files
-that the Go toolchain leaves out, such as `testdata`. The Python row is from Milestone 0 and was not
+Edges that could not be compared are in files that the Go toolchain leaves out, such as `testdata`. The Python row is from Milestone 0 and was not
 repeated. After its fix, 60 newly sampled edges from the riskier categories were all correct.
 
-Precision is not completeness. In gin, 54% of the calls the type checker resolves to local functions
-are confirmed; most of the others are reported as probable. Files are type-checked one at a time, so
-receivers typed in another file are usually unknown.
+Precision is not completeness. Of the calls that the Go type checker links to functions of the project, 93% are
+confirmed in gin, 98% in Caddy and 99% in RepoMind. Most of the rest in gin go through an interface that it
+declares once for each of two builds, so they are probable.
 
 ## Impact and graph
 

@@ -58,7 +58,7 @@ func (a *Analyzer) Descriptor() analyzer.Descriptor {
 		Language: "python", Extensions: []string{".py"}, Version: "2",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Inheritance: analyzer.LevelPartial, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
 			"Types are not inferred, so calls on parameters and attributes are usually unresolved.",

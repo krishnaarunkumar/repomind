@@ -17,6 +17,7 @@ type clangResolver struct {
 	byPlace   map[string][]domain.Symbol
 	overrides map[string][]domain.Symbol // Methods by what they override.
 	methods   map[string][]domain.Symbol
+	types     []domain.Symbol
 }
 
 func newClangResolver(input Input) *clangResolver {
@@ -36,6 +37,9 @@ func newClangResolver(input Input) *clangResolver {
 		r.byRef[s.Ref] = append(r.byRef[s.Ref], s)
 		place := s.File + "|" + strconv.Itoa(s.StartLine)
 		r.byPlace[place] = append(r.byPlace[place], s)
+		if s.Kind.IsType() {
+			r.types = append(r.types, s)
+		}
 		if s.Kind == domain.KindMethod {
 			r.methods[s.Name] = append(r.methods[s.Name], s)
 			for _, base := range s.Bases {
@@ -44,6 +48,20 @@ func newClangResolver(input Input) *clangResolver {
 		}
 	}
 	return r
+}
+
+func (r *clangResolver) relations() []relation {
+	return declaredBases(r.types, func(s domain.Symbol) (out []typeRef) {
+		for _, base := range s.Bases {
+			list := r.byRef[base]
+			for _, b := range list {
+				if base != "" && b.Kind.IsType() {
+					out = append(out, typeRef{b.ID, len(list) == 1})
+				}
+			}
+		}
+		return out
+	})
 }
 
 func (r *clangResolver) importTarget(_ domain.FileMeta, imp domain.ImportRecord) (string, int64) {

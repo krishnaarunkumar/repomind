@@ -19,6 +19,8 @@ func Serve(ctx context.Context, registry *analyzer.Registry, r io.Reader, w io.W
 	if err := limitSelf(); err != nil {
 		return fmt.Errorf("apply resource limits: %w", err)
 	}
+	var headers map[string]string
+	key := ""
 	for {
 		var req request
 		if err := readFrame(r, &req); errors.Is(err, io.EOF) {
@@ -30,7 +32,13 @@ func Serve(ctx context.Context, registry *analyzer.Registry, r io.Reader, w io.W
 		switch {
 		case req.Probe:
 			res.Probe = probe()
+		case req.File != nil && req.File.HeadersKey != "" && req.File.Headers == nil && req.File.HeadersKey != key:
+			res.Error = "the surrounding files were not sent"
 		case req.File != nil:
+			if req.File.Headers == nil && req.File.HeadersKey != "" {
+				req.File.Headers = headers
+			}
+			headers, key = req.File.Headers, req.File.HeadersKey
 			result, err := registry.Analyze(ctx, *req.File)
 			if err != nil {
 				res.Error = err.Error()

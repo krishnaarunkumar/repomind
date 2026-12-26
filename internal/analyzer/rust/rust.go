@@ -31,7 +31,7 @@ func (a *Analyzer) Descriptor() analyzer.Descriptor {
 		Language: "rust", Extensions: []string{".rs"}, Version: "1",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Inheritance: analyzer.LevelPartial, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
 			"There is no type checker, so a value whose type is not written nearby stays unknown.",

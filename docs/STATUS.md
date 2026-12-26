@@ -17,8 +17,8 @@ Last updated 2026-12-26, after Milestone 3. **Works** means it was run and check
 | Java analysis | Works | Generated code (Lombok), method references and framework wiring are not followed |
 | C and C++ analysis | Works | Build settings are not read, so code behind some `#if` lines is skipped or read as another platform would |
 | Rust analysis | Works | No type checker, so more calls stay unresolved than in Java or C++. Code that macros generate is not seen. Accuracy was checked by reading and by argument counts, not yet against a compiler |
-| Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
-| Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
+| Dependency graph | Partial | Calls and imports. The screens do not show inheritance yet |
+| Inheritance and interfaces | Works | For all languages. A base from a library is not shown |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |
 | Search | Partial | Names and full text. Search by meaning: M5 |
 | Context packs with a token budget | Planned, M5 | |
@@ -38,14 +38,12 @@ Last updated 2026-12-26, after Milestone 3. **Works** means it was run and check
 - The rate limit counts connection addresses, so all visitors behind one proxy share it.
 - Compose serves plain HTTP. A public server needs HTTPS in front of it.
 - Callbacks, route handlers, reflection and calls between languages are not tracked.
-- Go files excluded by build tags are indexed, but names declared twice because of them stay
-  unresolved.
+- A Go name that is declared once for each system is only probable.
 - If the analyzer stops during a run, the job fails and must be started again. The previous index
   stays available.
 - Impact reports load the whole graph each time. On gin (92 files) one took about 0.65 seconds.
 - An index shows the current commit even when files have uncommitted changes.
-- Inside a folder, Go files are linked by calls only, and many calls on types from another file are missing
-  until M4.
+- Inside a folder, Go files are linked by calls only.
 - The city links folders by imports and calls. It counts test files like any other file.
 - The dashboard has no automated tests.
 - Repositories that store Git references in the `reftable` format show no commit.

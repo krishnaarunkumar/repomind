@@ -534,6 +534,12 @@ function analyze(relative, content) {
     }
   }
   const findClasses = (node) => {
+    if ((ts.isClassLike(node) || ts.isInterfaceDeclaration(node)) && pathOf.has(node)) {
+      // An interface extends interfaces, a class implements them.
+      const token = ts.isInterfaceDeclaration(node) ? K.ExtendsKeyword : K.ImplementsKeyword;
+      const list = (node.heritageClauses ?? []).filter((h) => h.token === token).flatMap((h) => h.types.map((t) => reference(t.expression)?.text));
+      if (list.length > 0) records.get(pathOf.get(node)).implements = list.filter(Boolean);
+    }
     if (ts.isClassLike(node) && pathOf.has(node)) {
       const record = records.get(pathOf.get(node));
       const parent = node.heritageClauses?.find((h) => h.token === K.ExtendsKeyword)?.types[0];

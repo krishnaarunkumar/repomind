@@ -74,6 +74,40 @@ type languageResolver interface {
 	// provides it, or zero when the import is external or not certain.
 	importTarget(file domain.FileMeta, imp domain.ImportRecord) (string, int64)
 	call(file domain.FileMeta, enclosing domain.Symbol, call domain.CallSite) verdict
+	// relations returns how types build on each other, in a fixed order.
+	relations() []relation
+}
+
+// relation says that a type extends or implements another one.
+type relation struct {
+	child, parent domain.Symbol
+	certain       bool
+	reason        string
+}
+
+// declaredBases turns the bases that the source names into relations.
+func declaredBases(symbols []domain.Symbol, bases func(domain.Symbol) []typeRef) []relation {
+	byID := make(map[int64]domain.Symbol, len(symbols))
+	for _, s := range symbols {
+		byID[s.ID] = s
+	}
+	var out []relation
+	for _, s := range symbols {
+		if !s.Kind.IsType() {
+			continue
+		}
+		for _, b := range bases(s) {
+			if parent, ok := byID[b.id]; ok && b.id != s.ID {
+				out = append(out, relation{s, parent, b.certain, "declared_base"})
+			}
+		}
+	}
+	return out
+}
+
+type typeRef struct {
+	id      int64
+	certain bool
 }
 
 func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resolution, error) {
@@ -103,6 +137,8 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 		"cpp":        clang,
 	}
 
+	order := []languageResolver{languages["go"], languages["python"], js, languages["java"], languages["rust"], clang}
+
 	seen := make(map[string]bool)
 	addEdge := func(e domain.Edge) {
 		key := edgeKey(e)
@@ -130,6 +166,25 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 			Confidence: domain.ConfidenceConfirmed, Reason: "explicit_import",
 			FileID: f.ID, Line: imp.Line, Col: 1,
 		})
+	}
+
+	for _, lang := range order {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		for _, rel := range lang.relations() {
+			kind, confidence := domain.RelationInherits, domain.ConfidenceProbable
+			if rel.parent.Kind == domain.KindInterface && rel.child.Kind != domain.KindInterface {
+				kind = domain.RelationImplements
+			}
+			if rel.certain {
+				confidence = domain.ConfidenceConfirmed
+			}
+			addEdge(domain.Edge{
+				SrcSymbolID: &rel.child.ID, DstSymbolID: &rel.parent.ID, Kind: kind, Confidence: confidence, Reason: rel.reason,
+				FileID: rel.child.FileID, Line: rel.child.StartLine, Col: 1,
+			})
+		}
 	}
 
 	for _, call := range input.Calls {

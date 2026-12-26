@@ -5,13 +5,13 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/printer"
 	"go/token"
 	"go/types"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 
 	"repomind/internal/analyzer"
 	"repomind/internal/analyzer/golang/stdlib"
@@ -20,20 +20,25 @@ import (
 
 const maxText = 500
 
-type Analyzer struct{ std *stdlib.Importer }
+type Analyzer struct {
+	std  *stdlib.Importer
+	mu   sync.Mutex
+	last *workspace
+}
 
 func New() *Analyzer { return &Analyzer{std: stdlib.NewImporter()} }
 
 func (a *Analyzer) Descriptor() analyzer.Descriptor {
 	return analyzer.Descriptor{
-		Language: "go", Extensions: []string{".go"}, Version: "2",
+		Language: "go", Extensions: []string{".go"}, Version: "3",
 		Capabilities: analyzer.Capabilities{
-			Symbols: analyzer.LevelSemantic, Imports: analyzer.LevelSemantic, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Symbols: analyzer.LevelSemantic, Imports: analyzer.LevelSemantic, Calls: analyzer.LevelSemantic,
+			Inheritance: analyzer.LevelSemantic, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
-			"Files are type-checked one at a time, so receivers whose type comes from another file or a third-party package are often unknown.",
-			"Interface calls are not linked to implementations.",
+			"Third-party packages are not read, so a receiver whose type comes from one is unknown.",
+			"Files for several systems are checked for one of them each. Names that they declare twice stay unresolved.",
+			"Generic types are not matched with interfaces.",
 		},
 	}
 }
@@ -42,11 +47,16 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, input.RelPath, input.Content, parser.ParseComments)
+	a.mu.Lock() // The packages around the last file are kept for the next one.
+	defer a.mu.Unlock()
+	if a.last == nil || input.HeadersKey == "" || a.last.key != input.HeadersKey || a.last.module != input.ModulePath {
+		a.last = newWorkspace(a, input)
+	}
+	checked, err := a.last.check(input.RelPath)
 	if err != nil {
 		return nil, fmt.Errorf("parse Go file %s: %w", input.RelPath, err)
 	}
+	fset, file, info := a.last.fset, checked.files[input.RelPath], checked.info
 	pkgPath := packagePath(input.ModulePath, input.RelPath, file.Name.Name)
 	result := &domain.ParseResult{
 		Symbols: make([]domain.Symbol, 0),
@@ -69,6 +79,7 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 	}
 
 	funcQNs := make(map[*ast.FuncDecl]string)
+	var declared []*types.TypeName
 	for _, decl := range file.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
@@ -110,25 +121,34 @@ func (a *Analyzer) Parse(ctx context.Context, input domain.FileInput) (*domain.P
 					Kind: typeKind(ts), Name: ts.Name.Name, QualifiedName: qn,
 					StartLine: fset.Position(ts.Pos()).Line, EndLine: fset.Position(ts.End()).Line,
 					Signature: clip("type " + ts.Name.Name + " " + nodeString(fset, ts.Type)), Doc: clip(doc),
+					Bases: embedded(info, ts, checked.pkg, pkgPath),
 				})
+				if obj, ok := info.Defs[ts.Name].(*types.TypeName); ok {
+					declared = append(declared, obj)
+				}
+				i, ok := ts.Type.(*ast.InterfaceType)
+				if !ok {
+					continue
+				}
+				for _, m := range i.Methods.List {
+					f, ok := m.Type.(*ast.FuncType)
+					if !ok || len(m.Names) != 1 {
+						continue
+					}
+					result.Symbols = append(result.Symbols, domain.Symbol{
+						Kind: domain.KindMethod, Name: m.Names[0].Name, QualifiedName: qn + "." + m.Names[0].Name, ParentQualifiedName: qn,
+						StartLine: fset.Position(m.Pos()).Line, EndLine: fset.Position(m.End()).Line,
+						Signature: clip("func (" + ts.Name.Name + ") " + m.Names[0].Name + strings.TrimPrefix(nodeString(fset, f), "func")),
+						Doc:       clip(m.Doc.Text()), Abstract: true,
+					})
+				}
 			}
 		}
 	}
 
-	// Best-effort type checking enriches call resolution for resolved objects.
-	// Import failures are expected on partial repositories and never fatal.
-	info := &types.Info{
-		Uses:       make(map[*ast.Ident]types.Object),
-		Selections: make(map[*ast.SelectorExpr]*types.Selection),
-	}
-	typeConf := types.Config{
-		Importer:                 a.std,
-		Error:                    func(error) {},
-		DisableUnusedImportCheck: true,
-	}
-	_, _ = typeConf.Check(pkgPath, fset, []*ast.File{file}, info)
+	result.Values = checked.methodSets(pkgPath, declared)
 
-	binder := newBinder(file, info)
+	binder := newBinder(file, info, checked.pkg, pkgPath)
 	record := func(root ast.Node, enclosing string, receiver *ast.Object) {
 		ast.Inspect(root, func(n ast.Node) bool {
 			if ctx.Err() != nil {
@@ -251,21 +271,55 @@ func dottedName(expr ast.Expr) (string, bool) {
 	return "", false
 }
 
-func objectQN(fn *types.Func) string {
-	if fn == nil || fn.Pkg() == nil {
+// typeQN names a type of the repository or a library, or nothing when it has
+// no name. own is the package under analysis, whose symbols are named after the
+// directory also in tests that have a package of their own.
+func typeQN(t types.Type, own *types.Package, ownPath string) string {
+	t = types.Unalias(t)
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(ptr.Elem())
+	}
+	named, ok := t.(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
 		return ""
 	}
-	pkg := fn.Pkg().Path()
-	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
-		recv := sig.Recv().Type()
-		if ptr, ok := recv.(*types.Pointer); ok {
-			recv = ptr.Elem()
-		}
-		if named, ok := recv.(*types.Named); ok {
-			return pkg + "." + named.Obj().Name() + "." + fn.Name()
+	if named.Obj().Pkg() == own {
+		return ownPath + "." + named.Obj().Name()
+	}
+	return named.Obj().Pkg().Path() + "." + named.Obj().Name()
+}
+
+// embedded lists the types that a struct or interface takes methods from.
+func embedded(info *types.Info, ts *ast.TypeSpec, own *types.Package, ownPath string) []string {
+	obj, ok := info.Defs[ts.Name].(*types.TypeName)
+	if !ok || obj.IsAlias() {
+		return nil
+	}
+	var out []string
+	add := func(t types.Type) {
+		if name := typeQN(t, own, ownPath); name != "" {
+			out = append(out, name)
 		}
 	}
-	return pkg + "." + fn.Name()
+	switch t := obj.Type().Underlying().(type) {
+	case *types.Struct:
+		if _, direct := ts.Type.(*ast.StructType); !direct {
+			return nil
+		}
+		for f := range t.Fields() {
+			if f.Embedded() {
+				add(f.Type())
+			}
+		}
+	case *types.Interface:
+		if _, direct := ts.Type.(*ast.InterfaceType); !direct {
+			return nil
+		}
+		for e := range t.EmbeddedTypes() {
+			add(e)
+		}
+	}
+	return out
 }
 
 func nodeString(fset *token.FileSet, node any) string {

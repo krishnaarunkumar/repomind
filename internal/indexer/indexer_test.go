@@ -231,7 +231,8 @@ func TestIndexResolveImpactSearchAndIncremental(t *testing.T) {
 		t.Fatalf("noop run should report the same call outcomes: before=%+v after=%+v", summary, noop)
 	}
 
-	// Editing one file re-parses only that file.
+	// Editing a Go file also reads the files again that see its declarations: its
+	// package and the packages that import it.
 	writeFile(t, dir, "pkg/lib/extra.go", `package lib
 
 func helper() string { return "ok" }
@@ -246,7 +247,7 @@ func Start() string {
 }
 `)
 	edited := index(t, store, svc, &repo, domain.IndexIncremental)
-	if edited.FilesChanged != 1 || edited.FilesSkipped != 4 || edited.FilesFailed != 0 {
+	if edited.FilesChanged != 3 || edited.FilesSkipped != 2 || edited.FilesFailed != 0 {
 		t.Fatalf("unexpected incremental summary: %+v", edited)
 	}
 	symbols, _ = store.Symbols(ctx, repo.Revision.ID)
@@ -287,7 +288,7 @@ func Start() string {
 	// A broken file is recorded as a parse failure without aborting the run.
 	writeFile(t, dir, "pkg/lib/broken.go", "package lib\nfunc (")
 	broken := index(t, store, svc, &repo, domain.IndexIncremental)
-	if broken.FilesFailed != 1 || broken.FilesChanged != 1 {
+	if broken.FilesFailed != 1 || broken.FilesChanged != 4 {
 		t.Fatalf("expected one failed file, got %+v", broken)
 	}
 }

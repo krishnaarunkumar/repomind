@@ -8,10 +8,12 @@ import (
 )
 
 type goResolver struct {
-	modulePath string
-	idx        symbolIndex
-	packages   map[string]int64
-	dotImports map[int64][]string
+	implementers map[string][]goImplementer // By interface.
+	related      []relation
+	modulePath   string
+	idx          symbolIndex
+	packages     map[string]int64
+	dotImports   map[int64][]string
 }
 
 func newGoResolver(input Input, idx symbolIndex, files map[int64]domain.FileMeta) *goResolver {
@@ -33,6 +35,7 @@ func newGoResolver(input Input, idx symbolIndex, files map[int64]domain.FileMeta
 			r.dotImports[imp.FileID] = append(r.dotImports[imp.FileID], imp.RawPath)
 		}
 	}
+	r.matchInterfaces(input)
 	return r
 }
 
@@ -57,20 +60,14 @@ func (r *goResolver) call(file domain.FileMeta, enclosing domain.Symbol, call do
 		if !r.isLocal(call.Hint) {
 			return external()
 		}
-		if sym, ok := r.idx.one("go", call.Hint); ok {
-			return r.function(sym, "imported_call")
-		}
-		return unresolved("target_not_found")
+		return r.declared(call.Hint, "imported_call")
 	case domain.BindingTyped:
 		if !r.isLocal(call.Hint) {
 			return external()
 		}
-		if sym, ok := r.idx.one("go", call.Hint); ok {
-			return r.function(sym, "type_checked_call")
-		}
-		return unresolved("target_not_found")
+		return r.declared(call.Hint, "type_checked_call")
 	case domain.BindingInterface:
-		return r.idx.guess("go", name, "interface_dispatch")
+		return r.interfaceCall(call.Hint, name)
 	case domain.BindingValue:
 		return r.idx.guess("go", name, "unknown_receiver_type")
 	case domain.BindingFunctionValue:
@@ -81,11 +78,8 @@ func (r *goResolver) call(file domain.FileMeta, enclosing domain.Symbol, call do
 
 func (r *goResolver) unqualified(file domain.FileMeta, name string, binding domain.CallBinding) verdict {
 	pkg := goPackagePath(r.modulePath, file.RelPath)
-	if sym, ok := r.idx.one("go", pkg+"."+name); ok {
-		return r.function(sym, "same_package_call")
-	}
-	if len(r.idx.byQN[qnKey("go", pkg+"."+name)]) > 1 {
-		return unresolved("multiple_declarations")
+	if len(r.idx.byQN[qnKey("go", pkg+"."+name)]) > 0 {
+		return r.declared(pkg+"."+name, "same_package_call")
 	}
 	for _, dot := range r.dotImports[file.ID] {
 		if sym, ok := r.idx.one("go", dot+"."+name); ok {
@@ -97,6 +91,31 @@ func (r *goResolver) unqualified(file domain.FileMeta, name string, binding doma
 	}
 	return unresolved("target_not_found")
 }
+
+// declared links to a declaration by its qualified name. Files for different
+// builds can declare a name again; then each of them is only probable.
+func (r *goResolver) declared(qn, reason string) verdict {
+	list := r.idx.byQN[qnKey("go", qn)]
+	if len(list) == 1 {
+		return r.function(list[0], reason)
+	}
+	v := unresolved("target_not_found")
+	if len(list) > maxDeclarations {
+		return unresolved("multiple_declarations")
+	}
+	for _, sym := range list {
+		if !sym.Kind.IsType() {
+			v.targets = append(v.targets, target{sym, domain.ConfidenceProbable, "declared_for_several_builds"})
+		}
+	}
+	if len(list) > 0 && len(v.targets) == 0 {
+		return builtin("type_conversion")
+	}
+	return v
+}
+
+// maxDeclarations is more than the systems that one function is written for.
+const maxDeclarations = 12
 
 // function confirms a callable symbol. A type in call position is a
 // conversion, which is not a call.

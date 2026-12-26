@@ -34,7 +34,7 @@ func Build(symbols []domain.Symbol, edges []domain.Edge) *Graph {
 	}
 	for _, s := range symbols {
 		// Resolver evidence is internal and not part of graph responses.
-		s.Bases, s.AssignedAttributes, s.Rebound = nil, nil, false
+		s.Bases, s.Implements, s.AssignedAttributes, s.Rebound = nil, nil, nil, false
 		g.symbols[s.ID] = s
 	}
 	for _, e := range edges {

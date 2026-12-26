@@ -115,7 +115,7 @@ func cleanResult(res *domain.ParseResult) {
 	for i := range res.Symbols {
 		s := &res.Symbols[i]
 		clean(&s.Name, &s.QualifiedName, &s.ParentQualifiedName, &s.Signature, &s.Doc, &s.Returns, &s.Ref)
-		for _, list := range [][]string{s.Bases, s.AssignedAttributes, s.Params} {
+		for _, list := range [][]string{s.Bases, s.Implements, s.AssignedAttributes, s.Params} {
 			for j := range list {
 				clean(&list[j])
 			}

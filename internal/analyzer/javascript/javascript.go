@@ -39,10 +39,10 @@ func New() []analyzer.Analyzer {
 
 func (l *language) Descriptor() analyzer.Descriptor {
 	return analyzer.Descriptor{
-		Language: l.name, Extensions: l.extensions, Version: "1",
+		Language: l.name, Extensions: l.extensions, Version: "2",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Inheritance: analyzer.LevelPartial, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
 			"Each file is type-checked alone, so the type of a value that another file returns is not known.",

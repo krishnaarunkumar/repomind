@@ -19,6 +19,7 @@ type javaResolver struct {
 	members  map[int64]map[string][]domain.Symbol // By type, then method name.
 	bases    map[int64][]javaType
 	children map[int64][]int64
+	list     []domain.Symbol
 	packages map[string]bool
 	methods  map[string][]domain.Symbol
 	roots    map[int64]string // The source directory of each file.
@@ -69,6 +70,7 @@ func newJavaResolver(input Input) *javaResolver {
 			r.members[*s.ParentSymbolID][s.Name] = append(r.members[*s.ParentSymbolID][s.Name], s)
 		}
 	}
+	r.list = list
 	for _, s := range list {
 		for _, ref := range s.Bases {
 			// Bases of other types are not known yet, so an inherited nested
@@ -81,6 +83,15 @@ func newJavaResolver(input Input) *javaResolver {
 		}
 	}
 	return r
+}
+
+func (r *javaResolver) relations() []relation {
+	return declaredBases(r.list, func(s domain.Symbol) (out []typeRef) {
+		for _, b := range r.bases[s.ID] {
+			out = append(out, typeRef{b.id, b.certain})
+		}
+		return out
+	})
 }
 
 func (r *javaResolver) importTarget(file domain.FileMeta, imp domain.ImportRecord) (string, int64) {

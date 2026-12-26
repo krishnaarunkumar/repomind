@@ -208,6 +208,8 @@ type Symbol struct {
 	// Bases and AssignedAttributes describe classes for the resolver.
 	Bases              []string `json:"bases,omitempty"`
 	AssignedAttributes []string `json:"assigned_attributes,omitempty"`
+	// Implements names interfaces that serve only as types, as in TypeScript.
+	Implements []string `json:"implements,omitempty"`
 	// Rebound marks a declaration whose name is also bound to something else.
 	Rebound bool `json:"rebound,omitempty"`
 	// These describe functions in languages with overloading. They serve the
@@ -319,9 +321,12 @@ type FileInput struct {
 	Language   string `json:"language"`
 	Content    []byte `json:"content"`
 	ModulePath string `json:"module_path,omitempty"`
-	// Headers holds the other files of the repository that a C or C++ file
-	// includes, by path. IncludeDirs is where to look for them.
+	// Headers holds other files of the repository that are needed to read this
+	// one, by path: what a C or C++ file includes, or the package of a Go file with
+	// the packages it imports. HeadersKey names this set of files. IncludeDirs is
+	// where C and C++ look for them.
 	Headers     map[string]string `json:"headers,omitempty"`
+	HeadersKey  string            `json:"headers_key,omitempty"`
 	IncludeDirs []string          `json:"include_dirs,omitempty"`
 }
 

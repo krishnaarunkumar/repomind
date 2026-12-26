@@ -26,7 +26,7 @@ accepts connections from your own computer only.
 
 | Language | Status | Symbols and imports | Calls |
 | --- | --- | --- | --- |
-| Go | Works | Yes | Linked by scope and by type within a file |
+| Go | Works | Yes | Linked by the Go type checker across files and packages |
 | Python | Works | Yes | Linked by scope, import and class |
 | JavaScript, TypeScript | Works | Yes | Linked by the TypeScript compiler within a file, and across files by imports and declared types |
 | Java | Works | Yes | Linked by the Eclipse compiler within a file, and across files by types and overload rules |

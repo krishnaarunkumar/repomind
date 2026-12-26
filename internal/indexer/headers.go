@@ -1,8 +1,6 @@
 package indexer
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"os"
 	"path"
@@ -163,12 +161,13 @@ func (x *headerIndex) key(file string) string {
 	if len(headers) == 0 {
 		return ""
 	}
-	h := sha256.New()
+	var files []hashedFile
 	for _, name := range append(headers, dirs...) {
-		_, _ = io.WriteString(h, name+"\x00")
+		f := hashedFile{name: name}
 		if c := x.files[name]; c != nil {
-			_, _ = io.WriteString(h, c.Hash+"\x00")
+			f.hash = c.Hash
 		}
+		files = append(files, f)
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	return hashFiles(files)
 }

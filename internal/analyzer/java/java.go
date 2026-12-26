@@ -36,7 +36,7 @@ func (a *Analyzer) Descriptor() analyzer.Descriptor {
 		Language: "java", Extensions: []string{".java"}, Version: "1",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Inheritance: analyzer.LevelSemantic, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
 			"Code that a build generates, such as Lombok getters, is not in the source and stays unresolved.",

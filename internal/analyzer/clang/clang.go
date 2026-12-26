@@ -50,7 +50,7 @@ func (l *language) Descriptor() analyzer.Descriptor {
 		Language: l.name, Extensions: l.extensions, Version: "1",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
-			Inheritance: analyzer.LevelNone, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
+			Inheritance: analyzer.LevelSemantic, References: analyzer.LevelNone, Tests: analyzer.LevelNone,
 		},
 		Limitations: []string{
 			"The settings of the build are not read, so code behind an #if that needs them is skipped.",

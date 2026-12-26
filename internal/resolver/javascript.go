@@ -22,6 +22,7 @@ type jsResolver struct {
 	values   map[int64]map[string]domain.Value
 	projects []domain.JSProject
 	methods  map[string][]domain.Symbol
+	all      []domain.Symbol
 	bases    map[int64][]jsClass // By class.
 	children map[int64][]int64
 	classes  map[int64]domain.Symbol
@@ -68,6 +69,7 @@ func newJSResolver(input Input) *jsResolver {
 			continue
 		}
 		r.symbols[sym.FileID][strings.TrimPrefix(sym.QualifiedName, jsModule(sym.File)+".")] = sym
+		r.all = append(r.all, sym)
 		switch sym.Kind {
 		case domain.KindMethod:
 			r.methods[sym.Name] = append(r.methods[sym.Name], sym)
@@ -89,6 +91,20 @@ func newJSResolver(input Input) *jsResolver {
 		slices.Sort(list) // The order of a map must not decide the result.
 	}
 	return r
+}
+
+func (r *jsResolver) relations() []relation {
+	return declaredBases(r.all, func(s domain.Symbol) (out []typeRef) {
+		for _, b := range r.bases[s.ID] {
+			out = append(out, typeRef{b.id, b.certain})
+		}
+		for _, ref := range s.Implements {
+			if t := r.follow(s.FileID, ref, 0); t.symbol.Kind == domain.KindInterface || t.symbol.Kind == domain.KindClass {
+				out = append(out, typeRef{t.symbol.ID, t.certain})
+			}
+		}
+		return out
+	})
 }
 
 func (r *jsResolver) importTarget(file domain.FileMeta, imp domain.ImportRecord) (string, int64) {

@@ -236,7 +236,10 @@ func (a *App) Run(x Saver) {
 	x.Save()
 	a.Save()
 }
-`}, map[string]string{"main.go:14 ex.com/c.App.Save": "confirmed"}},
+`}, map[string]string{
+			"main.go:12 ex.com/c/store.Store.Save": "confirmed", "main.go:13 ex.com/c.Saver.Save": "confirmed",
+			"main.go:13 ex.com/c/store.Store.Save": "probable", "main.go:13 ex.com/c.App.Save": "probable", "main.go:14 ex.com/c.App.Save": "confirmed",
+		}},
 
 		{"external type sharing a method name", map[string]string{
 			"go.mod": gomod,

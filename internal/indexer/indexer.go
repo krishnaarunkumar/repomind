@@ -100,7 +100,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 	if err != nil {
 		return summary, fmt.Errorf("scan repository: %w", err)
 	}
-	headers := readHeaders(scan.Files)
+	related := readRelated(scan.Files, modulePath)
 	summary.FilesTotal = len(scan.Files)
 	summary.Commit = source.Commit
 	if summary.FilesRemoved, err = s.countRemoved(ctx, repo, scan.Files); err != nil {
@@ -109,7 +109,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 
 	keys := make([]string, len(scan.Files))
 	for i, c := range scan.Files {
-		keys[i] = s.cacheKey(c, modulePath, headers.key(c.RelPath))
+		keys[i] = s.cacheKey(c, modulePath, related.key(c))
 	}
 	cached := map[string]*domain.ParseResult{}
 	if mode != domain.IndexFull {
@@ -138,7 +138,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 	for _, skip := range scan.Skipped {
 		diagnostics = append(diagnostics, domain.Diagnostic{File: skip.RelPath, Severity: "warning", Code: skip.Code, Message: skip.Message})
 	}
-	failures, err := s.analyse(ctx, repo.ID, modulePath, headers, scan.Files, keys, todo, files, progress)
+	failures, err := s.analyse(ctx, repo.ID, modulePath, related, scan.Files, keys, todo, files, progress)
 	if err != nil {
 		return summary, err
 	}
@@ -198,7 +198,7 @@ func (s *Service) cacheKey(c scanner.Candidate, modulePath, headers string) stri
 
 // analyse fills in files[i].result for every i in todo. A file that cannot be
 // analysed becomes a diagnostic; only infrastructure failures end the run.
-func (s *Service) analyse(ctx context.Context, repoID int64, modulePath string, headers *headerIndex, candidates []scanner.Candidate, keys []string,
+func (s *Service) analyse(ctx context.Context, repoID int64, modulePath string, related *relatedFiles, candidates []scanner.Candidate, keys []string,
 	todo []int, files []analysedFile, progress Progress) ([]domain.Diagnostic, error) {
 	progress("parsing", 0, len(todo), len(todo))
 	if len(todo) == 0 {
@@ -241,7 +241,7 @@ func (s *Service) analyse(ctx context.Context, repoID int64, modulePath string, 
 						return
 					}
 				}
-				result, err := s.parseFile(ctx, session, modulePath, headers, candidates[i])
+				result, err := s.parseFile(ctx, session, modulePath, related, candidates[i])
 				if ctx.Err() != nil {
 					return
 				}
@@ -283,7 +283,7 @@ func (s *Service) analyse(ctx context.Context, repoID int64, modulePath string, 
 	return out, nil
 }
 
-func (s *Service) parseFile(ctx context.Context, session sandbox.Session, modulePath string, headers *headerIndex, c scanner.Candidate) (*domain.ParseResult, error) {
+func (s *Service) parseFile(ctx context.Context, session sandbox.Session, modulePath string, related *relatedFiles, c scanner.Candidate) (*domain.ParseResult, error) {
 	f, err := os.Open(c.AbsPath)
 	if err != nil {
 		return nil, errors.New("the file could not be opened")
@@ -298,7 +298,8 @@ func (s *Service) parseFile(ctx context.Context, session sandbox.Session, module
 		return nil, errors.New("the file changed while it was being indexed")
 	}
 	input := domain.FileInput{RelPath: c.RelPath, Language: c.Language, Content: content, ModulePath: modulePath}
-	input.Headers, input.IncludeDirs = headers.collect(c.RelPath)
+	input.Headers, input.IncludeDirs = related.collect(c)
+	input.HeadersKey = related.key(c)
 	return session.Analyze(ctx, input)
 }
 
