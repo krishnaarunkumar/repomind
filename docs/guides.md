@@ -36,7 +36,10 @@ Point at a building to see its connections, or select it:
   break; use impact analysis for exact functions.
 - Dotted arcs are guesses and can be wrong. They are hidden until you include them.
 
-**Escape** returns to the whole city.
+**Go inside**, or a double-click, opens a building. Each building is then a file of that folder. Select one to
+see its functions, the first sentence of their comments, and how often they are called.
+
+**Escape** goes one step back, up to the whole city.
 
 ## Read the graph
 

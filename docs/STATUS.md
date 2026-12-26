@@ -22,7 +22,7 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
 | AI provider | Planned, M5 | No provider is configured and no code leaves the server |
 | MCP server and connector | Planned, M6 | |
 | REST API | Works | For the features above; checked against `openapi.yaml` |
-| City view | Works | Folders and the links between them; draws the 49 largest. Checked in Firefox only |
+| City view | Works | Folders, the files inside them, and their links; draws the 49 largest. Checked in Firefox only |
 | Dashboard | Partial | Repositories, city, symbols, graph, impact. Other screens: M7 |
 | Analysis sandbox | Works | On Linux. Limits are in [SANDBOX.md](SANDBOX.md) |
 | Docker Compose on Linux | Works | |
@@ -41,6 +41,8 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
   stays available.
 - Impact reports load the whole graph each time. On gin (92 files) one took about 0.65 seconds.
 - An index shows the current commit even when files have uncommitted changes.
+- Inside a folder, Go files are linked by calls only, and many calls on types from another file are missing
+  until M4.
 - The city links folders by imports and calls. It counts test files like any other file.
 - The dashboard has no automated tests.
 - Repositories that store Git references in the `reftable` format show no commit.

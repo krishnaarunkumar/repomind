@@ -34,7 +34,8 @@ flowchart LR
 - [`AppProvider`](../../web/src/AppContext.tsx) keeps the list of repositories and their jobs. It asks every 0.6 seconds while
   a job runs and every 15 seconds otherwise.
 - [`AppShell`](../../web/src/components/layout/AppShell.tsx) is the frame: top bar and command palette.
-- [`CityPage`](../../web/src/pages/CityPage.tsx) shows the folders of a repository as buildings.
+- [`CityPage`](../../web/src/pages/CityPage.tsx) shows the folders of a repository as buildings, or the files inside one folder.
+  Both use [`CityView`](../../web/src/city/CityView.tsx).
 - [`ImpactOutcomeNotice`](../../web/src/components/impact/ImpactEvidence.tsx) shows the outcome and its limits.
 
 ## Walkthrough: `POST /repositories/1/index`
@@ -57,6 +58,11 @@ flowchart LR
    goal and friction slows it down, so it overshoots a little and settles.
 5. [`ripple`](../../web/src/city/model.ts) is the breadth-first search from [module 5](05-impact-graph-search.md), on folders.
 
+**Going inside a building** asks for `/files?folder=…`. [`FileMap`](../../internal/store/postgres/folders.go) answers in the same
+shape, so the steps above run again with files. One rule differs: a Go import names a package and not a file, so
+[`fileUses`](../../internal/store/postgres/folders.go) does not count it. Drawing it to one file would claim something the code
+does not say. The panel gets the functions of a file from [`FileSymbols`](../../internal/store/postgres/folders.go).
+
 In the example project the root folder uses `shop`, by one import and by confirmed calls. `reports` has no link to
 another folder.
 
@@ -75,6 +81,8 @@ down after the job. Then open an address with an error:
   to your own computer only. [Module 8](08-accounts-and-github.md) covers accounts.
 - **A ripple over folders is too wide.** If one function in a folder uses another folder, the whole folder counts. The
   impact report works on single functions.
+- **Links between Go files are incomplete.** Calls on a type from another file are often only probable, and files that share
+  just a type show no link. "None found" does not mean unused.
 - **Old styles remain.** Pages from the prototype use `styles.css`; new parts use Tailwind.
 - **The dashboard has no automated tests.** It was checked by looking at screenshots.
 - **The dashboard shows only the current revision**, although the API can read older ones.
@@ -118,6 +126,7 @@ The browser loads scripts only from our own server, so injected code from elsewh
 3. Without running it, find what the command palette asks the server for and from how many letters on. Look in
    [`CommandPalette`](../../web/src/components/layout/CommandPalette.tsx).
 4. In the city of the example project, predict the colour of `shop` and of `reports`. Then check.
+5. Go inside `reports`. Predict which of its two files is used by the other, and what the evidence is.
 
 <details><summary>Answers</summary>
 
@@ -131,4 +140,8 @@ The browser loads scripts only from our own server, so injected code from elsewh
 **Exercise 3.** The symbol search with a limit of 8, from two letters on, and only for an indexed repository.
 
 **Exercise 4.** `shop` is green, because one folder uses it. `reports` is blue, because no use of it was found.
+
+**Exercise 5.** `base.py` is green: `html.py` uses it, by one import and two confirmed calls (`super().render()` and
+`report.run()`). `html.py` is blue. There is also a guessed link the other way: `run` in `base.py` may call the `render` of
+`HtmlReport`, because that class overrides it.
 </details>

@@ -22,10 +22,15 @@ building sinks the unrelated ones and draws arcs to the related ones.
 5. **The panel beside the city lists the same links as text**, for keyboards, screen readers and folders
    that are not drawn.
 
+6. **Inside a building, the same rules apply to files.** Colour counts users in the whole repository, and
+   users outside the folder are named in the panel because they are not drawn. A Go import is no
+   evidence for a link to a single file, because it names a package.
+
 ## Why folders and not symbols
 
 A repository has thousands of symbols, and nobody can read a picture of them. It has tens of folders. Only
-the 49 largest are drawn. Symbols keep the graph page.
+the 49 largest are drawn. Going
+inside a folder shows its files, and selecting a file lists its symbols.
 
 ## Why guesses are hidden
 
