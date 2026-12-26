@@ -1,0 +1,13 @@
+# Only what the build needs. Secrets and private notes never enter an image.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations
+!web
+web/node_modules
+web/dist
+web/tools
+**/*.tsbuildinfo
+**/.env*

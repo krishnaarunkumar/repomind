@@ -1,0 +1,145 @@
+# The complete stack for Linux and for Docker Desktop on Windows.
+# Setup: docs/DEPLOYMENT-LINUX.md and docs/DEPLOYMENT-WINDOWS.md
+name: repomind
+
+x-app: &app
+  image: repomind-app
+  build:
+    context: .
+    target: app
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+# PG* settings instead of a URL, so a password may contain any character.
+x-database: &database
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGUSER: repomind
+  PGDATABASE: repomind
+  PGPASSWORD: ${REPOMIND_DB_PASSWORD:?Set REPOMIND_DB_PASSWORD in .env}
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18-trixie
+    environment:
+      POSTGRES_USER: repomind
+      POSTGRES_DB: repomind
+      POSTGRES_PASSWORD: ${REPOMIND_DB_PASSWORD:?Set REPOMIND_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      # Over TCP: the first start runs a temporary server on the socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, repomind, -d, repomind]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    shm_size: 256m
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: [migrate]
+    environment: *database
+    networks: [database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *app
+    command: [serve]
+    environment:
+      <<: *database
+      REPOMIND_ADDR: 0.0.0.0:8080
+      REPOMIND_LOCAL_ROOTS: /repos
+    ports:
+      # There is no sign-in yet, so only this computer can connect.
+      - 127.0.0.1:${REPOMIND_PORT:-8080}:8080
+    volumes:
+      - &repositories
+        type: bind
+        source: ${REPOMIND_LOCAL_REPOS:-.}
+        target: /repos
+        read_only: true
+    networks: [database, public]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, /app/repomind, healthcheck, http://127.0.0.1:8080/readyz]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: [worker]
+    environment:
+      <<: *database
+      REPOMIND_SANDBOX: container
+      REPOMIND_ANALYZER_SOCKET: /run/repomind/analyzer.sock
+      REPOMIND_LOCAL_ROOTS: /repos
+      REPOMIND_WORKERS: ${REPOMIND_WORKERS:-4}
+      REPOMIND_MAX_FILE_BYTES: ${REPOMIND_MAX_FILE_BYTES:-2097152}
+      REPOMIND_KEEP_REVISIONS: ${REPOMIND_KEEP_REVISIONS:-5}
+    volumes:
+      - *repositories
+      - analyzer-socket:/run/repomind
+    networks: [database]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      analyzer: { condition: service_healthy }
+    healthcheck:
+      # The worker exits when it loses the database; this covers the analyzer.
+      test: [CMD, /app/repomind, healthcheck, /run/repomind/analyzer.sock]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    # Time to hand a running job back to the queue.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  # Reads untrusted source code. It has no network, secrets or repository
+  # access: file contents reach it only through the socket.
+  analyzer:
+    image: repomind-analyzer
+    build:
+      context: .
+      target: analyzer
+    command: [analyzer]
+    environment:
+      REPOMIND_ANALYZER_SOCKET: /run/repomind/analyzer.sock
+    init: true
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: ${REPOMIND_ANALYZER_MEMORY:-2g}
+    volumes:
+      - analyzer-socket:/run/repomind
+    healthcheck:
+      test: [CMD, /app/repomind, healthcheck, /run/repomind/analyzer.sock]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  database:
+    internal: true
+  public:
+
+volumes:
+  postgres-data:
+  analyzer-socket:
