@@ -19,7 +19,7 @@ Last updated 2026-12-26, after Milestone 3. **Works** means it was run and check
 | Rust analysis | Works | No type checker, so more calls stay unresolved than in Java or C++. Code that macros generate is not seen. Accuracy was checked by reading and by argument counts, not yet against a compiler |
 | Dependency graph | Partial | Calls and imports. The screens do not show inheritance yet |
 | Inheritance and interfaces | Works | For all languages. A base from a library is not shown |
-| Change impact | Partial | Symbols only. Git changes and related tests: M4 |
+| Change impact | Partial | Symbols, base types and the tests that lead to them. Git changes: M4 |
 | Search | Partial | Names and full text. Search by meaning: M5 |
 | Context packs with a token budget | Planned, M5 | |
 | AI provider | Planned, M5 | No provider is configured and no code leaves the server |

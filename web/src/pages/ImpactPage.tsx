@@ -8,6 +8,7 @@ import {
   type SymbolDetail,
 } from '../api/client';
 import { CallSiteSection, ImpactOutcomeNotice } from '../components/impact/ImpactEvidence';
+import { RelatedTests } from '../components/impact/RelatedTests';
 import { useApp } from '../AppContext';
 import { Icon } from '../components/Icon';
 import { SymbolPicker } from '../components/SymbolPicker';
@@ -36,6 +37,11 @@ function prettyReason(reason?: string): string {
     class_method_call: 'class method call',
     unique_name_match: 'unique name match',
     unique_method_name: 'unique method name',
+    declared_base: 'extends or implements this type',
+    embedded_type: 'embeds this type',
+    method_set_match: 'has all methods of this interface',
+    interface_method_call: 'call through the interface',
+    implementing_method: 'may run behind an interface',
   };
   return labels[reason] ?? reason.replace(/_/g, ' ');
 }
@@ -192,7 +198,7 @@ export function ImpactPage() {
   }
 
   const targetSymbol = targetDetail?.symbol;
-  const currentLabel = selectedLabel || report?.target.qualified_name;
+  const currentLabel = selectedLabel || report?.target?.qualified_name;
 
   return (
     <div className="page workspace-page">
@@ -304,12 +310,12 @@ export function ImpactPage() {
               <div className="eyebrow">Change target</div>
               <div className="impact-target-title">
                 {targetSymbol && <KindBadge kind={targetSymbol.kind} />}
-                <h2>{targetSymbol?.name ?? report.target.qualified_name.split('.').slice(-1)[0]}</h2>
+                <h2>{targetSymbol?.name ?? report.target?.qualified_name.split('.').slice(-1)[0]}</h2>
               </div>
-              <div className="detail-qn mono">{report.target.qualified_name}</div>
+              <div className="detail-qn mono">{report.target?.qualified_name}</div>
               <div className="detail-loc mono">
                 <Icon name="code" size={14} />
-                {formatLocation(report.target.file, report.target.line)}
+                {report.target && formatLocation(report.target.file, report.target.line)}
               </div>
               {targetSymbol?.signature && (
                 <pre className="signature-block compact">
@@ -445,6 +451,7 @@ export function ImpactPage() {
             </div>
 
             <aside className="impact-aside">
+              {direction === 'downstream' && <RelatedTests report={report} repoId={repoId} />}
               <SideCard tone="amber">
                 <div className="impact-side-head">
                   <div className="side-card-icon amber">

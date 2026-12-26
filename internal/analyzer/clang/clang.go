@@ -47,7 +47,7 @@ func New() []analyzer.Analyzer {
 
 func (l *language) Descriptor() analyzer.Descriptor {
 	return analyzer.Descriptor{
-		Language: l.name, Extensions: l.extensions, Version: "1",
+		Language: l.name, Extensions: l.extensions, Version: "2",
 		Capabilities: analyzer.Capabilities{
 			Symbols: analyzer.LevelSyntactic, Imports: analyzer.LevelPartial, Calls: analyzer.LevelPartial,
 			Inheritance: analyzer.LevelSemantic, References: analyzer.LevelNone, Tests: analyzer.LevelNone,

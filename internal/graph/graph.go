@@ -38,7 +38,12 @@ func Build(symbols []domain.Symbol, edges []domain.Edge) *Graph {
 		g.symbols[s.ID] = s
 	}
 	for _, e := range edges {
-		if e.Kind != domain.RelationCalls || e.DstSymbolID == nil {
+		switch e.Kind {
+		case domain.RelationCalls, domain.RelationInherits, domain.RelationImplements:
+		default:
+			continue
+		}
+		if e.DstSymbolID == nil {
 			continue
 		}
 		if e.SrcSymbolID == nil {
@@ -98,15 +103,18 @@ type bfsResult struct {
 	truncated    bool
 }
 
-func (g *Graph) bfs(ctx context.Context, target int64, next map[int64][]edgeStep, confirmedOnly bool, maxDepth, maxNodes int) bfsResult {
+func (g *Graph) bfs(ctx context.Context, targets []int64, next map[int64][]edgeStep, confirmedOnly bool, maxDepth, maxNodes int) bfsResult {
 	res := bfsResult{
-		distance:     map[int64]int{target: 0},
+		distance:     map[int64]int{},
 		parent:       map[int64]int64{},
 		parentEdge:   map[int64]domain.Edge{},
 		probableEdge: map[int64]string{},
 	}
-	visited := map[int64]bool{target: true}
-	queue := []int64{target}
+	visited := make(map[int64]bool)
+	queue := append([]int64{}, targets...)
+	for _, id := range targets {
+		visited[id], res.distance[id] = true, 0
+	}
 	for len(queue) > 0 {
 		if ctx.Err() != nil {
 			break
@@ -148,6 +156,20 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 	if !ok {
 		return domain.ImpactReport{}, ErrSymbolNotFound
 	}
+	report, err := g.ImpactOf(ctx, []int64{targetID}, direction, maxDepth, maxNodes)
+	node := pathNode(target)
+	report.Target = &node
+	return report, err
+}
+
+// ImpactOf reports what a change of all targets together can affect. The
+// targets themselves are not part of the result.
+func (g *Graph) ImpactOf(ctx context.Context, targets []int64, direction string, maxDepth, maxNodes int) (domain.ImpactReport, error) {
+	for _, id := range targets {
+		if _, ok := g.symbols[id]; !ok {
+			return domain.ImpactReport{}, ErrSymbolNotFound
+		}
+	}
 	if direction == "" {
 		direction = "downstream"
 	}
@@ -164,11 +186,10 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 		maxNodes = 1000
 	}
 	next, _ := g.reachability(ctx, direction)
-	confirmed := g.bfs(ctx, targetID, next, true, maxDepth, maxNodes)
-	all := g.bfs(ctx, targetID, next, false, maxDepth, maxNodes)
+	confirmed := g.bfs(ctx, targets, next, true, maxDepth, maxNodes)
+	all := g.bfs(ctx, targets, next, false, maxDepth, maxNodes)
 
 	report := domain.ImpactReport{
-		Target:        pathNode(target),
 		Direction:     direction,
 		MaxDepth:      maxDepth,
 		Direct:        make([]domain.ImpactItem, 0),
@@ -177,7 +198,7 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 		Truncated:     confirmed.truncated || all.truncated,
 	}
 	for _, id := range confirmed.order {
-		item := g.impactItem(id, targetID, confirmed, domain.ConfidenceConfirmed, "")
+		item := g.impactItem(id, confirmed, domain.ConfidenceConfirmed, "")
 		if item.Distance == 1 {
 			report.Direct = append(report.Direct, item)
 		} else {
@@ -192,14 +213,20 @@ func (g *Graph) Impact(ctx context.Context, targetID int64, direction string, ma
 		if reason == "" {
 			reason = "path_contains_probable_edge"
 		}
-		report.ProbablePaths = append(report.ProbablePaths, g.impactItem(id, targetID, all, domain.ConfidenceProbable, reason))
+		report.ProbablePaths = append(report.ProbablePaths, g.impactItem(id, all, domain.ConfidenceProbable, reason))
 	}
-	g.addCallSites(&report, append([]int64{targetID}, confirmed.order...))
 	report.ScannedNodes = len(report.Direct) + len(report.Transitive) + len(report.ProbablePaths)
+	report.RelatedTests = make([]domain.RelatedTest, 0)
+	if direction == "downstream" {
+		report.RelatedTests = g.relatedTests(targets, confirmed, all)
+	}
+	report.RelatedTestsTotal = len(report.RelatedTests)
+	report.RelatedTests = report.RelatedTests[:min(len(report.RelatedTests), maxRelatedTests)]
+	g.addCallSites(&report, append(append([]int64{}, targets...), confirmed.order...), len(targets))
 	return report, nil
 }
 
-func (g *Graph) impactItem(id, targetID int64, res bfsResult, confidence domain.Confidence, reason string) domain.ImpactItem {
+func (g *Graph) impactItem(id int64, res bfsResult, confidence domain.Confidence, reason string) domain.ImpactItem {
 	sym := g.symbols[id]
 	if reason == "" {
 		if e, ok := res.parentEdge[id]; ok {
@@ -208,18 +235,15 @@ func (g *Graph) impactItem(id, targetID int64, res bfsResult, confidence domain.
 	}
 	return domain.ImpactItem{
 		Symbol: sym, File: sym.File, Line: sym.StartLine,
-		Distance: res.distance[id], Path: g.buildPath(id, targetID, res.parent),
-		Confidence: confidence, Reason: reason,
+		Distance: res.distance[id], Path: g.buildPath(id, res.parent),
+		Confidence: confidence, Reason: reason, Test: g.inTest(sym),
 	}
 }
 
-func (g *Graph) buildPath(id, targetID int64, parent map[int64]int64) []domain.ImpactPathNode {
+func (g *Graph) buildPath(id int64, parent map[int64]int64) []domain.ImpactPathNode {
 	var ids []int64
 	for cur := id; ; {
 		ids = append(ids, cur)
-		if cur == targetID {
-			break
-		}
 		prev, ok := parent[cur]
 		if !ok {
 			break

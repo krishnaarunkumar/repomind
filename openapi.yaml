@@ -1438,7 +1438,7 @@ components:
           type: integer
     ImpactItem:
       type: object
-      required: [symbol, file, line, distance, path, confidence]
+      required: [symbol, file, line, distance, path, confidence, test]
       properties:
         symbol:
           $ref: "#/components/schemas/Symbol"
@@ -1456,9 +1456,12 @@ components:
           $ref: "#/components/schemas/Confidence"
         reason:
           type: string
+        test:
+          type: boolean
+          description: Whether this is code of a test.
     ImpactReport:
       type: object
-      required: [target, direction, max_depth, direct, transitive, probable_paths, truncated, scanned_nodes, outcome, file_scope_callers, unresolved_calls, unresolved_total, limitations]
+      required: [direction, max_depth, direct, transitive, probable_paths, truncated, scanned_nodes, outcome, file_scope_callers, unresolved_calls, unresolved_total, related_tests, related_tests_total, limitations]
       properties:
         target:
           $ref: "#/components/schemas/ImpactPathNode"
@@ -1502,11 +1505,40 @@ components:
             $ref: "#/components/schemas/ImpactCallSite"
         unresolved_total:
           type: integer
+        related_tests:
+          type: array
+          maxItems: 200
+          description: >-
+            Tests from which calls lead to the target, the nearest first. Always empty upstream. A path of calls does
+            not say what a test checks.
+          items:
+            $ref: "#/components/schemas/RelatedTest"
+        related_tests_total:
+          type: integer
         limitations:
           type: array
           minItems: 1
           items:
             type: string
+    RelatedTest:
+      type: object
+      required: [file, line, distance, confidence, path]
+      properties:
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        file:
+          type: string
+        line:
+          type: integer
+        distance:
+          type: integer
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        path:
+          type: array
+          description: From the target to the test. For test code without a name, to the function that it calls.
+          items:
+            $ref: "#/components/schemas/ImpactPathNode"
     ImpactCallSite:
       type: object
       required: [file, line, col, callee, reason]

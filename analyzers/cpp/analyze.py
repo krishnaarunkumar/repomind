@@ -74,14 +74,26 @@ def stand_in(name, namespace, template, cpp):
     return f"namespace {namespace} {{ {body} }}" if namespace else body
 
 
+def plain_includes(path, text, known):
+    """Writes out #include "../x.h". Clang does not simplify the path, so it would not find a file that we only
+    hold in memory. Only include lines change, and no line is added."""
+    def full(m):
+        target = os.path.normpath(os.path.join(os.path.dirname(path), m.group(2)))
+        return f'{m.group(1)}"{ROOT}{target}"' if target in known else m.group(0)
+    return re.sub(r'^([ \t]*#[ \t]*include[ \t]*)"([^"\n]*\.\./[^"\n]*)"', full, text, flags=re.M)
+
+
 class Reader:
     def __init__(self, request):
         self.path = request["path"]
         self.main = ROOT + self.path
         self.cpp = request["language"] == "cpp"
-        self.text = request["content"]
-        self.data = self.text.encode("utf-8", "replace")
+        self.original = request["content"]
         self.headers = request.get("headers") or {}
+        known = set(self.headers)
+        self.text = plain_includes(self.path, self.original, known)
+        self.headers = {p: plain_includes(p, c, known) for p, c in self.headers.items()}
+        self.data = self.text.encode("utf-8", "replace")
         self.dirs = request.get("include_dirs") or []
         self.symbols, self.imports, self.calls = [], [], []
         self.names = {}  # Qualified names of declared symbols by USR.
@@ -424,8 +436,8 @@ class Reader:
         for inclusion in unit.get_includes():
             if inclusion.depth == 1 and inclusion.location.file is not None and inclusion.location.file.name == self.main:
                 found[inclusion.location.line] = inclusion.include.name
-        for m in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]', self.text, re.M):
-            line = self.text.count("\n", 0, m.start(2)) + 1
+        for m in re.finditer(r'^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]', self.original, re.M):
+            line = self.original.count("\n", 0, m.start(2)) + 1
             target = found.get(line, "")
             self.imports.append({"raw_path": m.group(2), "imported_name": target[len(ROOT):] if target.startswith(ROOT) else "", "line": line})
 

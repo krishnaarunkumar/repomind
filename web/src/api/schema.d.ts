@@ -807,9 +807,11 @@ export interface components {
             path: components["schemas"]["ImpactPathNode"][];
             confidence: components["schemas"]["Confidence"];
             reason?: string;
+            /** @description Whether this is code of a test. */
+            test: boolean;
         };
         ImpactReport: {
-            target: components["schemas"]["ImpactPathNode"];
+            target?: components["schemas"]["ImpactPathNode"];
             /** @enum {string} */
             direction: "downstream" | "upstream";
             max_depth: number;
@@ -828,7 +830,19 @@ export interface components {
             /** @description Downstream, unresolved calls that share a name with the target or a confirmed result. Upstream, unresolved calls made by them. */
             unresolved_calls: components["schemas"]["ImpactCallSite"][];
             unresolved_total: number;
+            /** @description Tests from which calls lead to the target, the nearest first. Always empty upstream. A path of calls does not say what a test checks. */
+            related_tests: components["schemas"]["RelatedTest"][];
+            related_tests_total: number;
             limitations: string[];
+        };
+        RelatedTest: {
+            symbol?: components["schemas"]["Symbol"];
+            file: string;
+            line: number;
+            distance: number;
+            confidence: components["schemas"]["Confidence"];
+            /** @description From the target to the test. For test code without a name, to the function that it calls. */
+            path: components["schemas"]["ImpactPathNode"][];
         };
         ImpactCallSite: {
             file: string;

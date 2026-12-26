@@ -24,8 +24,8 @@ func (g *Graph) WithCallSites(calls []domain.CallSite, unparsedFiles int) *Graph
 }
 
 // addCallSites completes a report with evidence that is not a path between two
-// symbols. nodes holds the target followed by its confirmed results.
-func (g *Graph) addCallSites(report *domain.ImpactReport, nodes []int64) {
+// symbols. nodes holds the targets followed by the confirmed results.
+func (g *Graph) addCallSites(report *domain.ImpactReport, nodes []int64, targets int) {
 	report.FileScopeCallers = make([]domain.ImpactCallSite, 0)
 	report.UnresolvedCalls = make([]domain.ImpactCallSite, 0)
 	downstream := report.Direction == "downstream"
@@ -40,7 +40,7 @@ func (g *Graph) addCallSites(report *domain.ImpactReport, nodes []int64) {
 				})
 			}
 		}
-		report.UnresolvedCalls = g.callsNaming(nodes)
+		report.UnresolvedCalls = g.callsNaming(nodes, targets)
 	} else {
 		report.UnresolvedCalls = g.callsFrom(nodes)
 	}
@@ -65,8 +65,8 @@ func (g *Graph) addCallSites(report *domain.ImpactReport, nodes []int64) {
 }
 
 // callsNaming finds unresolved calls whose name matches one of nodes, listing
-// matches for the target first.
-func (g *Graph) callsNaming(nodes []int64) []domain.ImpactCallSite {
+// matches for the targets first.
+func (g *Graph) callsNaming(nodes []int64, targets int) []domain.ImpactCallSite {
 	byName := make(map[string]int64)
 	rank := make(map[int64]int, len(nodes))
 	for i, id := range nodes {
@@ -102,8 +102,8 @@ func (g *Graph) callsNaming(nodes []int64) []domain.ImpactCallSite {
 	}
 	sort.SliceStable(matches, func(i, j int) bool {
 		a, b := matches[i], matches[j]
-		if (a.rank == 0) != (b.rank == 0) {
-			return a.rank == 0
+		if (a.rank < targets) != (b.rank < targets) {
+			return a.rank < targets
 		}
 		if a.site.File != b.site.File {
 			return a.site.File < b.site.File
@@ -155,11 +155,14 @@ func (g *Graph) limitations(report domain.ImpactReport, downstream bool) []strin
 			out = append(out, fmt.Sprintf("Only the first %d unresolved calls are listed.", len(report.UnresolvedCalls)))
 		}
 	}
+	if downstream && report.RelatedTestsTotal == 0 && len(report.FileScopeCallers)+report.ScannedNodes > 0 {
+		out = append(out, "No test was found that leads to these symbols through calls. A test may still cover them, for example through a server or a callback.")
+	}
 	if report.Truncated {
 		out = append(out, "The traversal reached its size limit, so results are incomplete.")
 	}
 	if g.unparsedFiles > 0 {
 		out = append(out, fmt.Sprintf("%d file(s) could not be read or parsed and are not covered.", g.unparsedFiles))
 	}
-	return append(out, "Only direct calls are tracked. Functions passed as values (callbacks, route handlers), reflection and calls from other languages are not.")
+	return append(out, "Only direct calls and base types are tracked. Functions passed as values (callbacks, route handlers), reflection and calls from other languages are not.")
 }

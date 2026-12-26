@@ -136,6 +136,12 @@ compared, as the compiler does, also when neither package knows the other. An em
 could add or hide methods, so then the edge is probable. A Go interface that only embeds interfaces from
 libraries has no edges.
 
+### Related tests
+
+An impact report lists tests from which calls lead to the target, with the path as evidence. Test code is recognised
+by the usual names and directories of each language. Names alone never relate a test to code, and a test that
+reaches the code through a server, a callback or a fixture is missed. RepoMind does not measure coverage.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
@@ -147,7 +153,7 @@ For `confirmed` call edges, measured on 2026-12-26:
 | Express 5.1, Zod 3.24, Excalidraw 0.18, RepoMind's dashboard | Every edge compared with the TypeScript compiler on the whole project | 18,772 of 18,773 correct, then the cause was fixed |
 | Gson 2.13, Commons Lang 3.18, Spring Petclinic (Java) | Every edge compared with `javac` on the whole project | 39,890 of 39,890 correct, 2,044 not comparable. In 5 more, RepoMind names the method of the constructed object where `javac` names the interface |
 | Redis 7.4 (C), LevelDB 1.23 (C++) | Every edge compared with a newer Clang that has the real system headers and include paths | 31,632 of 31,632 correct |
-| cJSON 1.7 (C) | The same | 3,720 of 3,720 correct. 33 more are correct by reading, but the comparison could not see them |
+| Redis 7.4, cJSON 1.7 (C), after `../` includes were added | Every edge compared with Clang and the real system headers | 36,337 of 36,337 correct, 5,011 not comparable because the comparison lacked build settings |
 | fmt 11.1 (C++) | The same | 22,731 of 22,748 correct. 9 differ by a branch of an `#if`, 8 are a wrong constructor in the bundled test library |
 | ripgrep, axum, fd, mini-redis (Rust), December 2026 | More than 200 sampled edges read by hand. For all 13,143 edges to functions and methods, the name, the number of arguments and the form compared with the declaration | All correct. Before that, the comparison found 18 wrong edges with two causes, which were fixed. 717 edges that create an object were only sampled |
 | CPython 3.14 asyncio | 200 random edges read by hand | 196 of 200 correct, then the cause was fixed |

@@ -437,6 +437,20 @@ type ImpactItem struct {
 	Path       []ImpactPathNode `json:"path"`
 	Confidence Confidence       `json:"confidence"`
 	Reason     string           `json:"reason,omitempty"`
+	// Test marks code that belongs to tests.
+	Test bool `json:"test"`
+}
+
+// RelatedTest is a test from which calls lead to a target. Symbol is nil for
+// test code outside any named function. Path is the evidence, from the target
+// to the last named function before the test or to the test itself.
+type RelatedTest struct {
+	Symbol     *Symbol          `json:"symbol,omitempty"`
+	File       string           `json:"file"`
+	Line       int              `json:"line"`
+	Distance   int              `json:"distance"`
+	Confidence Confidence       `json:"confidence"`
+	Path       []ImpactPathNode `json:"path"`
 }
 
 // ImpactOutcome summarises a report. An empty result is ImpactNoneFound, never
@@ -463,22 +477,26 @@ type ImpactCallSite struct {
 }
 
 type ImpactReport struct {
-	Target        ImpactPathNode `json:"target"`
-	Direction     string         `json:"direction"`
-	MaxDepth      int            `json:"max_depth"`
-	Direct        []ImpactItem   `json:"direct"`
-	Transitive    []ImpactItem   `json:"transitive"`
-	ProbablePaths []ImpactItem   `json:"probable_paths"`
-	Truncated     bool           `json:"truncated"`
-	ScannedNodes  int            `json:"scanned_nodes"`
-	Outcome       ImpactOutcome  `json:"outcome"`
+	// Target is nil when the report is about several changed symbols.
+	Target        *ImpactPathNode `json:"target,omitempty"`
+	Direction     string          `json:"direction"`
+	MaxDepth      int             `json:"max_depth"`
+	Direct        []ImpactItem    `json:"direct"`
+	Transitive    []ImpactItem    `json:"transitive"`
+	ProbablePaths []ImpactItem    `json:"probable_paths"`
+	Truncated     bool            `json:"truncated"`
+	ScannedNodes  int             `json:"scanned_nodes"`
+	Outcome       ImpactOutcome   `json:"outcome"`
 	// FileScopeCallers run when a file is loaded and have no enclosing symbol.
 	FileScopeCallers []ImpactCallSite `json:"file_scope_callers"`
 	// UnresolvedCalls share a name with the target or a confirmed result
 	// (downstream), or are made by one of them (upstream).
 	UnresolvedCalls []ImpactCallSite `json:"unresolved_calls"`
 	UnresolvedTotal int              `json:"unresolved_total"`
-	Limitations     []string         `json:"limitations"`
+	// RelatedTests is empty upstream.
+	RelatedTests      []RelatedTest `json:"related_tests"`
+	RelatedTestsTotal int           `json:"related_tests_total"`
+	Limitations       []string      `json:"limitations"`
 }
 
 type SearchResult struct {
