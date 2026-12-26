@@ -5,7 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, type FileSymbol, type Repo } from '@/api/client';
 import { useApp } from '@/AppContext';
 import { CityView, plural } from '@/city/CityView';
-import { buildModel, folderName } from '@/city/model';
+import { buildModel, folderName, folderNames } from '@/city/model';
 import { foldersQuery } from '@/city/Skyline';
 import { EmptyState, ErrorNotice, Spinner } from '@/components/legacy';
 import { Button } from '@/components/ui/button';
@@ -77,7 +77,7 @@ function Inside({ repo, folder }: { repo: Repo; folder: string }) {
 
   if (error) return <div className="space-y-3 p-10">{back}<ErrorNotice message={error.message} onRetry={() => void refetch()} /></div>;
   if (!data || !model) return <div className="p-10"><Spinner label="Opening the building…" /></div>;
-  const name = folderName(folder, repo.name);
+  const name = folder.split('/').slice(-2).join('/') || repo.name;
   const go = data.files.some((file) => file.language === 'go');
   const unread = data.files.filter((file) => !file.parsed).length;
   return (
@@ -121,6 +121,7 @@ function City({ repo }: { repo: Repo }) {
   const { data, error, refetch } = useQuery(foldersQuery(repo));
   const model = useMemo(() => data && buildModel(data.folders, data.links), [data]);
   const folders = useMemo(() => new Map(data?.folders.map((folder) => [folder.path, folder])), [data]);
+  const names = useMemo(() => folderNames(data?.folders.map((folder) => folder.path) ?? [], repo.name), [data, repo.name]);
   const requested = params.get('folder');
   const select = useCallback((path?: string) => setParams(path === undefined ? {} : { folder: path }, { replace: true }), [setParams]);
 
@@ -138,7 +139,7 @@ function City({ repo }: { repo: Repo }) {
       selected={requested !== null && folders.has(requested) ? requested : undefined}
       onSelect={select}
       onEnter={(path) => setParams({ inside: path })}
-      name={(path) => folderName(path, repo.name)}
+      name={(path) => names.get(path) ?? path}
       facts={(path) => {
         const folder = folders.get(path)!;
         return `${plural(folder.files, 'file')}, ${plural(folder.lines, 'line')}, ${plural(folder.functions, 'function')}, ${plural(folder.types, 'type')}`;

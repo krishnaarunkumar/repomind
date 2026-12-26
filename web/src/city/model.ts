@@ -30,7 +30,23 @@ export const colours = {
 /** A link is a guess when no import and no confirmed call supports it. */
 export const isGuess = (link: FolderLink) => link.imports + link.confirmed_calls === 0;
 
-export const folderName = (path: string, repo: string) => path.split('/').pop() || repo;
+const ending = (path: string, parts: number) => path.split('/').slice(-parts).join('/');
+
+export const folderName = (path: string, repo: string) => ending(path, 1) || repo;
+
+/** Names each folder by the shortest ending of its path that no other folder has, as in "printer/src". */
+export function folderNames(paths: string[], repo: string): Map<string, string> {
+  const names = new Map<string, string>();
+  let open = paths;
+  for (let parts = 1; open.length > 0; parts++) {
+    const uses = new Map<string, number>();
+    for (const path of paths) uses.set(ending(path, parts), (uses.get(ending(path, parts)) ?? 0) + 1);
+    const done = (path: string) => uses.get(ending(path, parts)) === 1 || path.split('/').length <= parts;
+    for (const path of open.filter(done)) names.set(path, ending(path, parts) || repo);
+    open = open.filter((path) => !done(path));
+  }
+  return names;
+}
 
 export interface CityModel {
   places: Map<string, Place>;
