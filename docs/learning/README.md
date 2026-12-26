@@ -27,6 +27,7 @@ able to explain its code and change it. Owners are recorded in [ASSESSMENT.md](A
 | 0: correct call edges and honest impact reports | 1, 2, 5 |
 | 1: PostgreSQL, sandbox, API contract, dashboard, Compose | 3, 4, 6, 7 |
 | 2: accounts, workspaces, GitHub repositories | 8 |
+| 3: JavaScript, TypeScript, Java, C, C++ and Rust | 1, 2, and changes in 4 and 7 |
 
 ## The idea in one minute
 
@@ -93,6 +94,18 @@ Set `REPOMIND_LOCAL_REPOS` in `.env` to the full path of `repomind-demo`, start 
 for [Linux](../DEPLOYMENT-LINUX.md) or [Windows](../DEPLOYMENT-WINDOWS.md), and add `/repos/shop` in the
 dashboard. You should see 5 files, 19 symbols and 15 relationships.
 
+Modules 1 and 2 also use a second small project, [example-languages](example-languages), with C, Java and Rust.
+Copy it the same way and add `/repos/languages`:
+
+```bash
+cd -
+cp -r docs/learning/example-languages ~/repomind-demo/languages
+cd ~/repomind-demo/languages
+git init && git add . && git commit -m demo
+```
+
+You should see 9 files, 19 symbols and 15 relationships.
+
 To look inside the database:
 
 ```bash
@@ -140,7 +153,9 @@ claim a number.
 **How do you know that the results are correct?**
 Confirmed Go edges were compared with Go's own type checker: 1,490 of 1,490 in gin and 555 of 555 in
 RepoMind agreed. 17 more could not be compared. For Python, 200 edges were read by hand once, 196 were
-correct, and the cause of the four errors was fixed. This measures whether confirmed edges are right, not
+correct, and the cause of the four errors was fixed. JavaScript, TypeScript, Java, C and C++ were compared with their own
+compilers. Rust was not: its edges were sampled by hand and compared by argument count, which is weaker evidence.
+[The table](../architecture.md#measured-accuracy) has every number. This measures whether confirmed edges are right, not
 whether every call was found.
 
 ## Keeping this in step with the code

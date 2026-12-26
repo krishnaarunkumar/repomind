@@ -18,7 +18,7 @@ flowchart LR
       W[Worker: files, database]
     end
     subgraph Isolated
-      A[repomind analyze] --> P[python3]
+      A[repomind analyze] --> P[python3, node, java, Rust analyzer]
     end
     W -- file contents --> A
     A -- symbols and calls --> W

@@ -20,8 +20,10 @@ flowchart LR
     Scan --> Reg[registry: pick the language]
     Reg --> Go[Go analyzer]
     Reg --> Py[Python analyzer]
+    Reg --> More[JavaScript, Java, Clang and Rust analyzers]
     Go --> PR[ParseResult]
     Py --> PR
+    More --> PR
 ```
 
 - [`Scan`](../../internal/scanner/scanner.go) walks the directory. It ignores links, hidden directories and
@@ -50,7 +52,24 @@ calls `ast.parse`, which builds a tree and does not run the code.
 [`lookup`](../../internal/analyzer/python/parse.py) finds a name the way Python does, from the inner scope
 outwards, skipping class scopes.
 
-## Walkthrough: three calls
+### The other languages
+
+Each has a program that stays open and reads one file per line of JSON. [`Process`](../../internal/analyzer/helper/helper.go)
+starts it, sends a file, waits at most 25 seconds and starts it again after a failure.
+
+| Language | Program | What it knows |
+| --- | --- | --- |
+| JavaScript, TypeScript | [analyze.cjs](../../analyzers/javascript/analyze.cjs), with the TypeScript compiler | Scopes, and types within the file |
+| Java | [Analyzer.java](../../analyzers/java/src/Analyzer.java), with the Eclipse compiler | Scopes, types within the file and the Java library |
+| C, C++ | [analyze.py](../../analyzers/cpp/analyze.py), with Clang | Everything in the file and in the headers it includes |
+| Rust | [main.rs](../../analyzers/rust/src/main.rs), with the parser of rust-analyzer | Scopes. No types at all |
+
+When a type comes from another file, the program cannot look it up. It writes a **hint** instead, and the
+resolver follows it later. For `order.total()` in [lib.rs](example-languages/rust/src/lib.rs) the hint says: a value of type `Till`,
+its field `orders`, the result of `iter`, one element of that. [Decision 0005](../decisions/0005-language-analyzers.md)
+explains why these programs were chosen.
+
+## Walkthrough: calls and their bindings
 
 From [cart.go](example/shop/cart.go), [notify.go](example/shop/notify.go) and [main.go](example/main.go):
 
@@ -63,6 +82,9 @@ From [cart.go](example/shop/cart.go), [notify.go](example/shop/notify.go) and [m
 
 The last row shows the main limit of the Go analyzer: it checks each file alone.
 
+Rust shows the same limit in [lib.rs](example-languages/rust/src/lib.rs). In `sum`, a loop over `self.orders` gives `order` a known origin, so
+`order.total()` is `typed`. In `largest`, `order` is the parameter of a closure without a written type, so the same call is `value`.
+
 ## Demonstration
 
 Set up [the example](README.md#set-up-the-example), then run the calls query. Show the four rows above and
@@ -72,8 +94,10 @@ explain each binding from the source.
 
 - **One file at a time.** This allows caching per file and works on code that does not build. The cost is
   that Go types from other files are unknown.
-- **Two parsers, one per language.** Each language's own parser is the most accurate. The cost is that Python
-  must be installed where the analyzer runs, and that the source must be valid for that version.
+- **An established parser for each language.** It knows the language better than anything we could write. The cost is an image of
+  850 MB, and that the source must be valid for the version of that parser.
+- **Headers make C and C++ different.** A C file means little without them, so [`headerIndex`](../../internal/indexer/headers.go) sends them along. After a
+  change in a header, every file that includes it is read again.
 - **Nothing is guessed here.** An unknown receiver is recorded as `value`.
 - **A file with a syntax error** gives no symbols. It becomes a diagnostic, and other files continue.
 
@@ -85,6 +109,9 @@ They cannot follow nesting or scope. They would also match names in comments and
 **Could parsing a malicious file run its code?**
 Parsing does not run code. A bug in the parser could still be exploited, which is why parsing happens in
 [the sandbox](04-sandbox.md).
+
+**Why not run the full rust-analyzer, which knows types?**
+It runs build scripts and macros of the project to find them. That would run a stranger's code.
 
 **Why does a shadowed name matter?**
 A local variable can have the same name as a function. `Lookup` in
@@ -100,6 +127,7 @@ repository called `ast.py` cannot replace the real module.
 1. Why does the scanner hash files?
 2. What is the difference between a symbol and a call site?
 3. Which binding does `report.run()` in [html.py](example/reports/html.py) get, and why?
+4. Why do the two calls of `order.total()` in [lib.rs](example-languages/rust/src/lib.rs) get different bindings?
 
 ## Exercises
 
@@ -107,16 +135,21 @@ repository called `ast.py` cannot replace the real module.
    of `report.run`, then re-index and look.
 2. Create `bad.py` containing `def broken(` and re-index. Predict the status of the repository. Then open
    `http://localhost:8080/api/v1/repositories/1/diagnostics`, using your repository's number.
+3. In the second project, change `|order|` in `largest` to `|order: &Order|`. Predict the binding and the confidence of the
+   edge, then re-index and look.
 
 <details><summary>Answers</summary>
 
 **Check yourself.** (1) To tell which files changed, and to detect a file that changes during indexing. (2) A
 symbol is declared once; a call site is one use, and there can be many. (3) `instance`: `report` is assigned
-once, from a known class.
+once, from a known class. (4) In the loop its origin is known. In the closure nothing nearby says what it is.
 
 **Exercise 1.** The name now has two bindings, so it is `ambiguous`. The edge from `build` to `run` drops from
 confirmed to probable, with the reason `unique_method_name`.
 
 **Exercise 2.** The repository is still `ready`. There is one diagnostic: `parse_failed`,
 `'(' was never closed`.
+
+**Exercise 3.** The binding becomes `typed`. The edge to `total` changes from probable, `unique_method_name`, to confirmed,
+`declared_type_call`.
 </details>

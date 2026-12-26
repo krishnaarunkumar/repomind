@@ -22,7 +22,8 @@ one declaration gives a **confirmed** edge.
 - [`symbolIndex`](../../internal/resolver/resolver.go) finds symbols by qualified name or by name. Its method `one`
   succeeds only when a name is declared **exactly once**.
 - [`goResolver`](../../internal/resolver/golang.go) and [`pyResolver`](../../internal/resolver/python.go) hold the
-  language rules.
+  language rules. The others are [`jsResolver`](../../internal/resolver/javascript.go), [`javaResolver`](../../internal/resolver/java.go),
+  [`clangResolver`](../../internal/resolver/clang.go) and [`rustResolver`](../../internal/resolver/rust.go).
 - [`guess`](../../internal/resolver/resolver.go) is used when the receiver is unknown. If exactly one function or
   method in the repository has that name, the edge is probable. Otherwise the call is unresolved.
 
@@ -40,7 +41,16 @@ flowchart TD
     N -- no --> UN
 ```
 
-This is the main path. Python inheritance adds the rules below.
+This is the main path. Methods that a type can replace add the rules below.
+
+Each language finds a declaration in another file in its own way:
+
+| Language | How a name leads to another file |
+| --- | --- |
+| JavaScript, TypeScript | `import` and `export`, with the aliases in `tsconfig.json` |
+| Java | Imports, nested types, the package, then `.*` imports, in the order Java uses. Overloads by the types of the arguments |
+| C, C++ | Clang's identifier of a declaration, which is the same in the header and in the definition |
+| Rust | The module tree from `mod`, `use` and `Cargo.toml` |
 
 ## Walkthrough: a method that a subclass overrides
 
@@ -65,6 +75,26 @@ class HtmlReport(Report):
 
 For `self.load()` no descendant changes the answer, so it is confirmed. `super().render()` is confirmed too,
 because no subclass has several base classes that could change the order.
+
+## Walkthrough: a method known only by its interface
+
+[Shop.java](example-languages/java/shop/Shop.java) calls `put` twice:
+
+```java
+store.put(order);        // store is a Store, an interface
+new Disk().put(order);   // certainly a Disk
+```
+
+1. The first call certainly refers to `Store.put`, so that edge is confirmed: `abstract_method_call`. The code that runs is in some
+   implementation. `Disk` is the only one here, but another could be added or loaded later, so `Disk.put` is probable:
+   `implementing_method`.
+2. The object of the second call was just created, so `Disk.put` is confirmed: `constructed_instance_call`.
+
+[Disk.java](example-languages/java/shop/Disk.java) calls `total()` and `total(2)`. Java allows several methods with one name, and
+the arguments select one. Both edges are confirmed, each to a different line of [Order.java](example-languages/java/shop/Order.java).
+
+In C, both [main.c](example-languages/c/main.c) and [tax.c](example-languages/c/tax.c) have a `static` function `rate`. Each call goes to the one in its own
+file, although the names are equal.
 
 ## Demonstration
 
@@ -92,6 +122,11 @@ In gin, 34 of 1,525 confirmed edges were wrong.
 The target is chosen at run time. The edge is probable if one method has that name, otherwise the call is
 unresolved with the reason `interface_dispatch`.
 
+**Was an error found while testing the new languages?**
+Yes, several. In Rust, `handle.into_service()` was first recorded as a call to the function `handle`, and `.await` kept
+the wrong type. A comparison of argument counts showed both. They are now cases in
+[`TestRustCallResolution`](../../internal/indexer/rust_test.go).
+
 **What happens with circular inheritance in broken code?**
 [`maxClassDepth`](../../internal/resolver/python.go) limits the walk to 32 levels.
 
@@ -104,6 +139,7 @@ an import by its ending compares all module names, which is the slowest step.
 1. Why does `one` count every kind of symbol, and not only functions?
 2. Why does a type conversion such as `Celsius(20)` in Go not become an edge?
 3. Why is an unresolved call stored?
+4. Why is `Disk.put` only probable for `store.put(order)`, although it is the only implementation?
 
 ## Exercises
 
@@ -115,11 +151,13 @@ an import by its ending compares all module names, which is the slowest step.
 3. In `guess`, return `confirmed` instead of `probable`. Predict which tests fail, then run
    `go test ./internal/indexer` (see [Running the tests](../../README.md#running-the-tests)). Undo the change.
 
+4. In the second project, remove `static` from `rate` in both C files. Predict what happens to the two calls, then re-index and look.
+
 <details><summary>Answers</summary>
 
 **Check yourself.** (1) If a function and a class share a name, the name alone does not say which is meant.
 (2) It changes a value's type and runs no function. (3) So that an impact report can show it as a possible
-caller.
+caller. (4) The type allows any implementation, also one outside this repository.
 
 **Exercise 1.** Nothing overrides `render` any more. `run` to `render` is one confirmed edge,
 `same_class_call`.
@@ -130,4 +168,7 @@ unresolved call.
 
 **Exercise 3.** `TestPythonCallResolution` and `TestGoCallResolution` fail, for example in the case
 `receiver_shadowed_inside_the_method`.
+
+**Exercise 4.** Nothing changes: both stay confirmed, `same_file_call`, because each file sees its own definition. A real
+linker would refuse the program, since it now has two functions `rate`. RepoMind does not link, so it cannot notice.
 </details>

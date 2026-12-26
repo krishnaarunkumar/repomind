@@ -18,7 +18,8 @@ flowchart TD
 ```
 
 - [Dockerfile](../../Dockerfile) builds two images. `app` contains only our program and the dashboard, 28 MB, without a shell.
-  `analyzer` adds Python.
+  `analyzer` adds the programs that
+  read each language, 850 MB. Each is built in its own stage, and only the result is copied.
 - [compose.yaml](../../compose.yaml) describes the services, networks and volumes.
 - [main.go](../../cmd/repomind/main.go) is one program with several commands. `migrate`, `serve` and `worker` run in the
   same image.
