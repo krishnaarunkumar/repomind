@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,7 @@ import (
 
 	"repomind/internal/analyzer"
 	"repomind/internal/analyzer/golang"
+	"repomind/internal/analyzer/javascript"
 	"repomind/internal/analyzer/python"
 	"repomind/internal/domain"
 	"repomind/internal/indexer"
@@ -74,7 +77,14 @@ func Store(t *testing.T) *postgres.Store {
 	return store
 }
 
-func Registry() *analyzer.Registry { return analyzer.NewRegistry(golang.New(), python.New()) }
+// Registry has every analyzer. Tests use the programs from the source tree.
+func Registry() *analyzer.Registry {
+	if os.Getenv("REPOMIND_ANALYZERS_DIR") == "" {
+		_, file, _, _ := runtime.Caller(0)
+		_ = os.Setenv("REPOMIND_ANALYZERS_DIR", filepath.Join(filepath.Dir(file), "../../analyzers"))
+	}
+	return analyzer.NewRegistry(append(javascript.New(), golang.New(), python.New())...)
+}
 
 // InProcess runs analyzers without isolation. It exists only for tests, which
 // analyse their own fixtures; no setting can select it.

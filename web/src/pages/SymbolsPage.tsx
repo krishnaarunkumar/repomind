@@ -1,3 +1,4 @@
+import { languageName } from '../lib/languages';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, type SearchResult, type SymbolDetail, type SymbolKind } from '../api/client';
@@ -413,7 +414,7 @@ function SymbolDetailPanel({
       <div className="detail-top">
         <div className="detail-badges">
           <KindBadge kind={symbol.kind} />
-          {symbol.language && <span className="lang-chip subtle">{symbol.language === 'python' ? 'Python' : 'Go'}</span>}
+          {symbol.language && <span className="lang-chip subtle">{languageName(symbol.language)}</span>}
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close symbol details">
           <Icon name="close" size={17} />

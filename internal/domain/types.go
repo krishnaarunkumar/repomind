@@ -127,6 +127,18 @@ type Counts struct {
 	Diagnostics     int `json:"diagnostics"`
 }
 
+// JSProject is what the configuration files of a JavaScript or TypeScript
+// project say about imports.
+type JSProject struct {
+	Dir     string // The directory of the file, empty for the root.
+	Package string // The name in package.json.
+	// BaseURL and Paths come from tsconfig.json, relative to the root. HasBase
+	// tells an empty base from none.
+	HasBase bool
+	BaseURL string
+	Paths   map[string][]string
+}
+
 // Snapshot holds the records of one revision. IDs are only meaningful inside
 // the snapshot; Symbol.Key is the identity that survives re-indexing.
 type Snapshot struct {
@@ -136,6 +148,9 @@ type Snapshot struct {
 	Calls       []CallSite
 	Edges       []Edge
 	Diagnostics []Diagnostic
+	// Exports and Values, by file. They are only used to find the edges.
+	Exports map[int64][]Export
+	Values  map[int64][]Value
 }
 
 type FileMeta struct {
@@ -221,16 +236,16 @@ const (
 	BindingUnknown       CallBinding = ""
 	BindingDirect        CallBinding = "direct"         // A declaration or import, named in Hint.
 	BindingSelf          CallBinding = "self"           // The receiver is the enclosing method's own.
-	BindingSuper         CallBinding = "super"          // Python super() in the class named in Hint.
+	BindingSuper         CallBinding = "super"          // The parent of the class named in Hint.
 	BindingInstance      CallBinding = "instance"       // A value constructed by the class named in Hint.
 	BindingPackage       CallBinding = "package"        // A member of the Go package path in Hint.
-	BindingTyped         CallBinding = "typed"          // Go type checking identified the method in Hint.
-	BindingInterface     CallBinding = "interface"      // A Go interface method; the target is dynamic.
+	BindingTyped         CallBinding = "typed"          // A type names the method (Go) or the class (others) in Hint.
+	BindingInterface     CallBinding = "interface"      // An interface method; the target is dynamic.
 	BindingValue         CallBinding = "value"          // A receiver whose type is not known.
 	BindingFunctionValue CallBinding = "function_value" // A variable or expression holding a function.
 	BindingAmbiguous     CallBinding = "ambiguous"      // The name is bound more than once.
 	BindingUnbound       CallBinding = "unbound"        // Not bound in the file.
-	BindingBuiltin       CallBinding = "builtin"        // A predeclared Go identifier.
+	BindingBuiltin       CallBinding = "builtin"        // Provided by the language or its platform.
 )
 
 type CallResolution string
@@ -253,6 +268,25 @@ type ParseResult struct {
 	Symbols []Symbol       `json:"symbols"`
 	Imports []ImportRecord `json:"imports"`
 	Calls   []CallSite     `json:"calls"`
+	// Exports and Values are for languages whose files choose what others see.
+	// They serve the resolver and are not stored with a revision.
+	Exports []Export `json:"exports,omitempty"`
+	Values  []Value  `json:"values,omitempty"`
+}
+
+// Export is a name that other files can import. Ref says what it stands for,
+// in the notation of the analyzer.
+type Export struct {
+	Name string `json:"name"`
+	Ref  string `json:"ref"`
+}
+
+// Value is a variable that holds an object of a known class. Exact means that
+// it was constructed there, so it cannot be of a subclass.
+type Value struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Exact bool   `json:"exact"`
 }
 
 type FileInput struct {

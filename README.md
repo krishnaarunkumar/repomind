@@ -4,7 +4,7 @@ Codebase intelligence for AI coding agents. RepoMind maps the symbols, calls and
 repository, records the evidence for each relationship, and reports what a change may affect.
 
 It is being built towards a hosted service that gives agents small, evidence-backed context for a
-task. **That part does not exist yet.** Today it indexes Go and Python repositories from GitHub or a local disk and shows
+task. **That part does not exist yet.** Today it indexes Go, Python, JavaScript and TypeScript repositories from GitHub or a local disk and shows
 the result in a dashboard and a REST API. [docs/STATUS.md](docs/STATUS.md) lists what works, what is
 partial and what is planned.
 
@@ -28,7 +28,8 @@ accepts connections from your own computer only.
 | --- | --- | --- | --- |
 | Go | Works | Yes | Linked by scope and by type within a file |
 | Python | Works | Yes | Linked by scope, import and class |
-| JavaScript, TypeScript, Java, C, C++, Rust | Planned | No | No |
+| JavaScript, TypeScript | Works | Yes | Linked by the TypeScript compiler within a file, and across files by imports and declared types |
+| Java, C, C++, Rust | Planned | No | No |
 
 ## How far to trust a result
 
@@ -55,6 +56,7 @@ You need Go 1.27, Node.js 26, Python 3.9 or later, Docker, and bubblewrap (Linux
 
 ```bash
 npm --prefix web ci
+npm --prefix analyzers/javascript ci --ignore-scripts
 make build                         # dashboard and bin/repomind
 ```
 
@@ -66,6 +68,7 @@ docker run -d --rm --name repomind-dev-db -p 127.0.0.1:55432:5432 \
   -e POSTGRES_PASSWORD=dev pgvector/pgvector:1.0.0-pg18-trixie
 export REPOMIND_DATABASE_URL=postgres://postgres:dev@127.0.0.1:55432/postgres
 export REPOMIND_LOCAL_ROOTS=$HOME/code
+export REPOMIND_ANALYZERS_DIR=$PWD/analyzers
 ./bin/repomind migrate
 ./bin/repomind serve --with-worker
 ```

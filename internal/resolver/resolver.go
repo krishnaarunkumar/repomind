@@ -20,6 +20,9 @@ type Input struct {
 	Symbols    []domain.Symbol
 	Imports    []domain.ImportRecord
 	Calls      []domain.CallSite
+	Exports    map[int64][]domain.Export
+	Values     map[int64][]domain.Value
+	JSProjects []domain.JSProject
 }
 
 type Resolver interface {
@@ -86,9 +89,12 @@ func (r *StaticResolver) Resolve(ctx context.Context, input Input) (domain.Resol
 		symbolsByID[sym.ID] = sym
 	}
 	idx := newSymbolIndex(input.Symbols)
+	js := newJSResolver(input) // One for both, because they import each other.
 	languages := map[string]languageResolver{
-		"go":     newGoResolver(input, idx, files),
-		"python": newPythonResolver(input, idx, files),
+		"go":         newGoResolver(input, idx, files),
+		"python":     newPythonResolver(input, idx, files),
+		"javascript": js,
+		"typescript": js,
 	}
 
 	seen := make(map[string]bool)

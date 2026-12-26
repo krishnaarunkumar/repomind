@@ -13,7 +13,8 @@ Last updated 2026-12-26, after Milestone 2. **Works** means it was run and check
 | Repository scanner, incremental indexing | Works | Unchanged files reuse cached analysis; links are always recomputed |
 | Revisions | Partial | You choose what to index. The API can read older ones; the dashboard shows only the latest |
 | Go and Python analysis | Works | |
-| JavaScript, TypeScript, Java, C, C++, Rust analysis | Planned, M3 | |
+| JavaScript and TypeScript analysis | Works | Functions that are passed on, such as event handlers, are not followed |
+| Java, C, C++, Rust analysis | Planned, M3 | |
 | Dependency graph | Partial | Calls and imports. Inheritance, tests and other relationships: M4 |
 | Go calls on types from another file | Partial | Reported as probable or unresolved, because each file is checked alone. M4 |
 | Change impact | Partial | Symbols only. Git changes and related tests: M4 |

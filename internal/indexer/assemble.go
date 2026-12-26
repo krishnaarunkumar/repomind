@@ -18,7 +18,7 @@ type analysedFile struct {
 // assemble numbers the records of every file and links them to each other. The
 // numbering depends only on the content, so equal input gives equal snapshots.
 func assemble(files []analysedFile) domain.Snapshot {
-	var snap domain.Snapshot
+	snap := domain.Snapshot{Exports: make(map[int64][]domain.Export), Values: make(map[int64][]domain.Value)}
 	declared := make(map[string][]declaration) // By file and qualified name.
 	types := make(map[string]int64)            // By language and qualified name; the first wins.
 	for i, f := range files {
@@ -52,6 +52,12 @@ func assemble(files []analysedFile) domain.Snapshot {
 					types[global] = sym.ID
 				}
 			}
+		}
+		if len(f.result.Exports) > 0 {
+			snap.Exports[fileID] = f.result.Exports
+		}
+		if len(f.result.Values) > 0 {
+			snap.Values[fileID] = f.result.Values
 		}
 		for _, imp := range f.result.Imports {
 			imp.ID, imp.FileID = int64(len(snap.Imports)+1), fileID
@@ -120,6 +126,12 @@ func cleanResult(res *domain.ParseResult) {
 	}
 	for i := range res.Calls {
 		clean(&res.Calls[i].Callee, &res.Calls[i].Hint, &res.Calls[i].EnclosingQN)
+	}
+	for i := range res.Exports {
+		clean(&res.Exports[i].Name, &res.Exports[i].Ref)
+	}
+	for i := range res.Values {
+		clean(&res.Values[i].Name, &res.Values[i].Type)
 	}
 }
 

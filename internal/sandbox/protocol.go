@@ -61,7 +61,7 @@ func readFrame(r io.Reader, v any) error {
 // validate rejects output that a correct analyzer cannot produce. The process
 // that sent it may have been taken over by the file it was parsing.
 func validate(res *domain.ParseResult, input domain.FileInput) error {
-	if n := len(res.Symbols) + len(res.Imports) + len(res.Calls); n > maxRecords {
+	if n := len(res.Symbols) + len(res.Imports) + len(res.Calls) + len(res.Exports) + len(res.Values); n > maxRecords {
 		return fmt.Errorf("%d records from one file", n)
 	}
 	lines := 1

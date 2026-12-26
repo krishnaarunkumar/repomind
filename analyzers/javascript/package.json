@@ -1,0 +1,9 @@
+{
+  "name": "repomind-javascript-analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads JavaScript and TypeScript files for RepoMind. It never runs them.",
+  "dependencies": {
+    "typescript": "6.0.3"
+  }
+}

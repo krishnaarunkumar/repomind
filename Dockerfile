@@ -32,7 +32,17 @@ USER 10001:10001
 ENTRYPOINT ["/app/repomind"]
 CMD ["serve"]
 
+FROM node:26.15.1-trixie-slim AS javascript
+WORKDIR /out/javascript
+COPY analyzers/javascript/ ./
+# The lock file fixes the exact packages, and no install script runs.
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
 FROM python:3.14.11-slim-trixie AS analyzer
+# Libraries that the programs below need to start.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*
+COPY --from=javascript /usr/local/bin/node /usr/local/bin/node
+COPY --from=javascript /out/javascript /app/analyzers/javascript
 COPY --from=build /out/repomind /app/repomind
 COPY --from=build --chown=10001:10001 /out/run/repomind /run/repomind
 USER 10001:10001

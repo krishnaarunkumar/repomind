@@ -7,8 +7,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
+
+	"repomind/internal/analyzer/helper"
 )
 
 // Bubblewrap isolates each session with Linux namespaces. It suits running
@@ -45,6 +48,11 @@ func (b Bubblewrap) Open(ctx context.Context) (Session, error) {
 	}
 	if python := os.Getenv("REPOMIND_PYTHON"); python != "" {
 		args = append(args, "--setenv", "REPOMIND_PYTHON", python)
+	}
+	if dir, err := filepath.Abs(helper.Dir()); err == nil {
+		if _, err := os.Stat(dir); err == nil {
+			args = append(args, "--ro-bind", dir, "/app/analyzers")
+		}
 	}
 	args = append(args,
 		"--proc", "/proc", "--dev", "/dev", "--dir", "/tmp",

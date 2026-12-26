@@ -1,6 +1,7 @@
 import { ArrowRight, GitBranch, Lock, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { languageList } from '../lib/languages';
 import { useApp } from '../AppContext';
 import type { Repo } from '../api/client';
 import { AddRepository } from '../components/AddRepository';
@@ -100,7 +101,7 @@ function RepoCard({
             <b className="text-foreground">{formatNumber(counts.symbols)}</b> symbols,{' '}
             <b className="text-foreground">{formatNumber(counts.edges)}</b> links
             <br />
-            {revision.languages.map((lang) => (lang === 'go' ? 'Go' : lang === 'python' ? 'Python' : lang)).join(' and ')}, indexed{' '}
+            {languageList(revision.languages)}, indexed{' '}
             {timeAgo(revision.indexed_at)}
             {revision.commit && <> at <span className="font-mono text-[13px]" title={revision.commit}>{shortSha(revision.commit)}</span></>}
           </p>

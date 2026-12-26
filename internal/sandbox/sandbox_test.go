@@ -160,7 +160,7 @@ func TestHostileRepositoryRunsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.FilesFailed != 0 || summary.FilesTotal != 8 || summary.Symbols != 2 || summary.Commit == "" {
+	if summary.FilesFailed != 0 || summary.FilesTotal != 9 || summary.Symbols != 2 || summary.Commit == "" {
 		t.Errorf("the repository was not really analysed: %+v", summary)
 	}
 	if _, err := os.Stat(marker); err == nil {

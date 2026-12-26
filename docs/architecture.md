@@ -77,6 +77,16 @@ Python:
   root, under `src/`, or beside a script outside any package. Any other unique suffix match is
   probable, and standard library names never match a nested local module.
 
+JavaScript and TypeScript: the TypeScript compiler checks one file at a time and says what each name is
+bound to. The resolver then follows imports, re-exports, `module.exports` and aliases from
+`tsconfig.json` across files.
+
+- A method is confirmed when the object was constructed from a known class, or is declared to be of one,
+  and no subclass replaces the method. Otherwise it is probable.
+- A name that is assigned twice, or offered by two `export *`, is never confirmed.
+- A package of the same repository is probable, because its entry point is usually a built file.
+- Using a component in JSX counts as a call.
+
 ### Measured accuracy
 
 For `confirmed` call edges, measured on 2026-12-26:
@@ -85,6 +95,7 @@ For `confirmed` call edges, measured on 2026-12-26:
 | --- | --- | --- |
 | gin v1.10.1 (Go) | Every edge compared with the Go type checker | 1490 of 1490 correct, 7 not comparable |
 | RepoMind (Go) | Every edge compared with the Go type checker | 555 of 555 correct, 10 not comparable |
+| Express 5.1, Zod 3.24, Excalidraw 0.18, RepoMind's dashboard | Every edge compared with the TypeScript compiler on the whole project | 18,772 of 18,773 correct, then the cause was fixed |
 | CPython 3.14 asyncio | 200 random edges read by hand | 196 of 200 correct, then the cause was fixed |
 
 The Go rows were measured after the move to PostgreSQL. Edges that could not be compared are in files

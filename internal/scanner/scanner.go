@@ -22,6 +22,8 @@ type Options struct {
 	MaxFileBytes int64
 	Ignore       IgnoreFunc
 	Extensions   map[string]string
+	// Config picks files that are listed in Result.Configs and not indexed.
+	Config func(relPath string) bool
 }
 
 type Candidate struct {
@@ -43,6 +45,7 @@ type Skip struct {
 type Result struct {
 	Files   []Candidate
 	Skipped []Skip
+	Configs []string
 }
 
 type Scanner struct{}
@@ -136,6 +139,9 @@ func (s *Scanner) Scan(ctx context.Context, root string, opts Options) (Result, 
 		}
 		lang, ok := opts.Extensions[strings.ToLower(filepath.Ext(d.Name()))]
 		if !ok {
+			if opts.Config != nil && d.Type().IsRegular() && opts.Config(rel) {
+				out.Configs = append(out.Configs, rel)
+			}
 			return nil
 		}
 		if !utf8.ValidString(rel) {

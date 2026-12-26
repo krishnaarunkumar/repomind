@@ -6,6 +6,8 @@
 !internal
 !migrations
 !web
+!analyzers
+**/node_modules
 web/node_modules
 web/dist
 web/tools

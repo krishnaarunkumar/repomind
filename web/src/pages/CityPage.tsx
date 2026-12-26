@@ -127,7 +127,7 @@ function City({ repo }: { repo: Repo }) {
   if (error) return <div className="p-10"><ErrorNotice message={error.message} onRetry={() => void refetch()} /></div>;
   if (!data || !model) return <div className="p-10"><Spinner label="Building the city…" /></div>;
   if (data.folders.length === 0) {
-    return <div className="p-10"><EmptyState title="No Go or Python files found" icon="info"><p>RepoMind reads Go and Python today.</p></EmptyState></div>;
+    return <div className="p-10"><EmptyState title="No source files found" icon="info"><p>This repository has no files in a language that RepoMind reads.</p></EmptyState></div>;
   }
   return (
     <CityView

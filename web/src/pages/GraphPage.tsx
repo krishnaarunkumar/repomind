@@ -530,7 +530,7 @@ export function GraphPage() {
                   <p>
                     {rootId
                       ? 'Try a different confidence filter, or pick another symbol. Unresolved calls are intentionally left unconnected.'
-                      : 'Run a re-index, or check that the repository contains Go or Python source files.'}
+                      : 'Run a re-index, or check that the repository contains source files in a supported language.'}
                   </p>
                 </EmptyState>
               </div>

@@ -83,7 +83,7 @@ func (s *Service) Index(ctx context.Context, repo domain.Repo, mode domain.Index
 // rest.
 func (s *Service) Wanted(path string) bool {
 	_, ok := s.opts.Registry.Extensions()[strings.ToLower(filepath.Ext(path))]
-	return ok || path == "go.mod"
+	return ok || path == "go.mod" || isJSConfig(path)
 }
 
 // IndexSource builds and publishes a snapshot of repo. The previous snapshot
@@ -96,7 +96,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 	summary := domain.IndexSummary{RepoID: repo.ID, Mode: mode}
 	progress("scanning", 0, 0, 0)
 	modulePath, _ := readModulePath(source.Dir) // Absent in most repositories.
-	scan, err := s.scanner.Scan(ctx, source.Dir, scanner.Options{MaxFileBytes: s.opts.MaxFileBytes, Extensions: s.opts.Registry.Extensions()})
+	scan, err := s.scanner.Scan(ctx, source.Dir, scanner.Options{MaxFileBytes: s.opts.MaxFileBytes, Extensions: s.opts.Registry.Extensions(), Config: isJSConfig})
 	if err != nil {
 		return summary, fmt.Errorf("scan repository: %w", err)
 	}
@@ -150,7 +150,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 	progress("resolving", len(todo), len(todo), len(todo))
 	snap := assemble(files)
 	snap.Diagnostics = diagnostics
-	counts, err := s.resolve(ctx, modulePath, &snap)
+	counts, err := s.resolve(ctx, modulePath, readJSProjects(source.Dir, scan.Configs), &snap)
 	if err != nil {
 		return summary, fmt.Errorf("resolve relationships: %w", err)
 	}
@@ -300,9 +300,10 @@ func (s *Service) parseFile(ctx context.Context, session sandbox.Session, module
 }
 
 // resolve adds edges and call outcomes to snap.
-func (s *Service) resolve(ctx context.Context, modulePath string, snap *domain.Snapshot) (domain.Counts, error) {
+func (s *Service) resolve(ctx context.Context, modulePath string, projects []domain.JSProject, snap *domain.Snapshot) (domain.Counts, error) {
 	res, err := s.resolver.Resolve(ctx, resolver.Input{
 		ModulePath: modulePath, Files: snap.Files, Symbols: snap.Symbols, Imports: snap.Imports, Calls: snap.Calls,
+		Exports: snap.Exports, Values: snap.Values, JSProjects: projects,
 	})
 	if err != nil {
 		return domain.Counts{}, err
