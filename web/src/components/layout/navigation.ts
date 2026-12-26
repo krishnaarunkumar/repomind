@@ -1,4 +1,4 @@
-import { Building2, FolderGit2, GitCompareArrows, Network, Search, Zap, type LucideIcon } from 'lucide-react';
+import { Building2, FolderGit2, GitCompareArrows, PackageOpen, Network, Search, Zap, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   label: string;
@@ -17,4 +17,5 @@ export const repositoryItems: NavItem[] = [
   { label: 'Graph', icon: Network, segment: 'graph', to: (id) => `/repo/${id}/graph` },
   { label: 'Impact', icon: Zap, segment: 'impact', to: (id) => `/repo/${id}/impact` },
   { label: 'Changes', icon: GitCompareArrows, segment: 'changes', to: (id) => `/repo/${id}/changes` },
+  { label: 'Context', icon: PackageOpen, segment: 'context', to: (id) => `/repo/${id}/context` },
 ];

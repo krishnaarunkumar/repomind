@@ -151,6 +151,7 @@ func (s *Service) IndexSource(ctx context.Context, repo domain.Repo, source Sour
 	progress("resolving", len(todo), len(todo), len(todo))
 	snap := assemble(files)
 	snap.Diagnostics = diagnostics
+	addWords(scan.Files, &snap)
 	counts, err := s.resolve(ctx, modulePath, readJSProjects(source.Dir, scan.Configs), readRustPackages(source.Dir, scan.Configs), &snap)
 	if err != nil {
 		return summary, fmt.Errorf("resolve relationships: %w", err)

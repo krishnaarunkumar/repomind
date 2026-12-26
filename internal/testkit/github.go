@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -173,6 +174,13 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 			commit := repo.commit(ref)
 			commit["files"] = repo.diff(repo.Parents[ref], ref)
 			reply(commit)
+		case parts[3] == "contents":
+			body, ok := repo.Files[r.URL.Query().Get("ref")][strings.Join(parts[4:], "/")]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			reply(m{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(body)) + "\n"})
 		case parts[3] == "tarball":
 			_, _ = w.Write(Archive(repo.Files[last], h.Extra))
 		}

@@ -62,15 +62,15 @@ func copySnapshot(ctx context.Context, tx pgx.Tx, rev int64, snap domain.Snapsho
 		columns []string
 		rows    pgx.CopyFromSource
 	}{
-		{"files", []string{"revision_id", "id", "path", "language", "content_hash", "size_bytes", "line_count", "parse_status"},
+		{"files", []string{"revision_id", "id", "path", "language", "content_hash", "size_bytes", "line_count", "parse_status", "words"},
 			source(snap.Files, func(f domain.FileMeta) []any {
-				return []any{rev, f.ID, f.RelPath, f.Language, f.ContentHash, f.SizeBytes, f.LineCount, f.ParseStatus}
+				return []any{rev, f.ID, f.RelPath, f.Language, f.ContentHash, f.SizeBytes, f.LineCount, f.ParseStatus, list(f.Words)}
 			})},
 		{"symbols", []string{"revision_id", "id", "key", "file_id", "parent_id", "kind", "name", "qualified_name", "ordinal",
-			"start_line", "end_line", "signature", "doc", "content_hash"},
+			"start_line", "end_line", "signature", "doc", "content_hash", "words"},
 			source(snap.Symbols, func(y domain.Symbol) []any {
 				return []any{rev, y.ID, y.Key, y.FileID, y.ParentSymbolID, y.Kind, y.Name, y.QualifiedName, y.Ordinal,
-					y.StartLine, y.EndLine, y.Signature, y.Doc, y.ContentHash}
+					y.StartLine, y.EndLine, y.Signature, y.Doc, y.ContentHash, list(y.Words)}
 			})},
 		{"imports", []string{"revision_id", "id", "file_id", "raw_path", "imported_name", "alias", "resolved_file_id", "line"},
 			source(snap.Imports, func(i domain.ImportRecord) []any {
@@ -99,6 +99,13 @@ func copySnapshot(ctx context.Context, tx pgx.Tx, rev int64, snap domain.Snapsho
 		}
 	}
 	return nil
+}
+
+func list(words []string) []string {
+	if words == nil {
+		return []string{}
+	}
+	return words
 }
 
 func source[T any](items []T, row func(T) []any) pgx.CopyFromSource {

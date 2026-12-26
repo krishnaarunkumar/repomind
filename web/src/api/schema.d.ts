@@ -538,6 +538,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose the code that matters for a task, within a number of tokens
+         * @description Finds code by the words of the task and by its relationships. No AI is involved, and the same question gives the same answer. Every item says where it is and why it was chosen.
+         */
+        post: operations["buildContext"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repositories/{id}/search": {
         parameters: {
             query?: never;
@@ -952,6 +974,72 @@ export interface components {
             path: string;
             changes: number;
             together?: number;
+        };
+        ContextPack: {
+            repository_id: number;
+            revision_id: number;
+            commit: string;
+            task: string;
+            token_budget: number;
+            /** @description Tokens of the text. Never more than the budget. */
+            tokens: number;
+            /** @description False while tokens are estimated as one for three characters. */
+            tokens_exact: boolean;
+            /** @description Tokens by section. Notes are the header and the limits. */
+            sections: {
+                source?: number;
+                relationships?: number;
+                tests?: number;
+                history?: number;
+                notes: number;
+            };
+            /** @description The words of the task that were searched for. */
+            terms: {
+                word: string;
+                /** @description Number of symbols that have the word. */
+                matches: number;
+            }[];
+            items: components["schemas"]["ContextItem"][];
+            /** @description Folders with code that uses the strongest matches. */
+            affected: {
+                path: string;
+                symbols: number;
+            }[];
+            /** @description Calls that may use the chosen code but could not be linked. */
+            unresolved: components["schemas"]["ImpactCallSite"][];
+            omitted: {
+                symbol_id?: string;
+                name: string;
+                file: string;
+                start_line: number;
+                end_line: number;
+                /** @description What was left out, or 0 when it was not measured. */
+                tokens: number;
+                /** @enum {string} */
+                reason: "budget" | "excerpted" | "unavailable";
+            }[];
+            omitted_total: number;
+            limitations: string[];
+            /** @description The pack in Markdown, as an agent reads it. */
+            text: string;
+            duration_ms: number;
+        };
+        ContextItem: {
+            /** @enum {string} */
+            section: "source" | "relationships" | "tests" | "history";
+            /** @enum {string} */
+            detail: "full" | "excerpt" | "signature";
+            symbol?: components["schemas"]["Symbol"];
+            file: string;
+            /** @description 0 for a commit. */
+            start_line: number;
+            end_line: number;
+            reasons: string[];
+            confidence: components["schemas"]["Confidence"];
+            /** @description Compared with the best match, which has 1. */
+            score: number;
+            tokens: number;
+            text?: string;
         };
         RelatedTest: {
             symbol?: components["schemas"]["Symbol"];
@@ -1883,6 +1971,50 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    buildContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["RepositoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    task: string;
+                    /** @default 8000 */
+                    token_budget?: number;
+                    /** @description ID of a symbol to start from. */
+                    symbol?: string;
+                    /** @description Path of a file to start from. */
+                    file?: string;
+                    /** @description Only code in these languages. */
+                    languages?: string[];
+                    revision?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Context pack */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextPack"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             429: components["responses"]["Error"];

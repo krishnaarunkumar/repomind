@@ -103,6 +103,32 @@ func TestLocalChangesAndHistory(t *testing.T) {
 	index()
 	expect(changes("", 200), "modified app.py +3 -0\nadded extra") // Blank lines belong to nothing.
 
+	// A context pack reads the same files, and does not show other content than was indexed.
+	ask := func(body map[string]any, want int) domain.ContextPack {
+		t.Helper()
+		var p domain.ContextPack
+		if code := doJSON(t, "POST", fmt.Sprintf("%s/api/v1/repositories/%d/context", ts.URL, repo.ID), body, &p); code != want {
+			t.Fatalf("context %v: status %d", body, code)
+		}
+		return p
+	}
+	pack := ask(map[string]any{"task": "Round the total of a cart", "token_budget": 2000}, 200)
+	if !strings.Contains(pack.Text, "def total(items):") || !strings.Contains(pack.Text, "test_main") || !strings.Contains(pack.Text, "First") || pack.Tokens > 2000 || pack.TokensExact {
+		t.Fatalf("context: %s", pack.Text)
+	}
+	if pack := ask(map[string]any{"task": "Make it better", "file": "same.py"}, 200); !strings.Contains(pack.Text, "def same()") {
+		t.Fatalf("starting from a file: %s", pack.Text)
+	}
+	ask(map[string]any{"task": "  "}, 400)
+	ask(map[string]any{"task": "x", "token_budget": 10}, 400)
+	ask(map[string]any{"task": "x", "languages": []string{"cobol"}}, 400)
+	ask(map[string]any{"task": "x", "file": "../../etc/passwd"}, 404)
+	ask(map[string]any{"task": "x", "symbol": "sym_none"}, 404)
+	write("app.py", "def total(items): return 'secret'\n")
+	if pack := ask(map[string]any{"task": "Round the total of a cart"}, 200); strings.Contains(pack.Text, "secret") || !strings.Contains(strings.Join(pack.Limitations, " "), "could not be read as it was indexed") {
+		t.Fatalf("a changed file: %s", pack.Text)
+	}
+
 	// Edit without a commit.
 	write("app.py", "import sys\n\ndef total(items):\n    result = 1\n    return result\n\ndef main():\n    return total([])\n\nclass Cart:\n    size = 2\n\n    def add(self):\n        return total([])\n\ndef fresh():\n    pass\n")
 	write("same.py", "def same():\r\n    pass\r\n") // Another line end is no change.

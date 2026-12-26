@@ -898,6 +898,66 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/v1/repositories/{id}/context:
+    parameters:
+      - $ref: "#/components/parameters/RepositoryId"
+    post:
+      operationId: buildContext
+      summary: Choose the code that matters for a task, within a number of tokens
+      description: >-
+        Finds code by the words of the task and by its relationships. No AI is involved, and the same question gives the same
+        answer. Every item says where it is and why it was chosen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task]
+              properties:
+                task:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                token_budget:
+                  type: integer
+                  minimum: 500
+                  maximum: 100000
+                  default: 8000
+                symbol:
+                  type: string
+                  description: ID of a symbol to start from.
+                file:
+                  type: string
+                  description: Path of a file to start from.
+                languages:
+                  type: array
+                  description: Only code in these languages.
+                  items:
+                    type: string
+                revision:
+                  type: string
+      responses:
+        "200":
+          description: Context pack
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContextPack"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/v1/repositories/{id}/search:
     parameters:
       - $ref: "#/components/parameters/RepositoryId"
@@ -1765,6 +1825,139 @@ components:
           type: integer
         together:
           type: integer
+    ContextPack:
+      type: object
+      required: [repository_id, revision_id, commit, task, token_budget, tokens, tokens_exact, sections, terms, items, affected, unresolved, omitted, omitted_total, limitations, text, duration_ms]
+      properties:
+        repository_id:
+          type: integer
+        revision_id:
+          type: integer
+        commit:
+          type: string
+        task:
+          type: string
+        token_budget:
+          type: integer
+        tokens:
+          type: integer
+          description: Tokens of the text. Never more than the budget.
+        tokens_exact:
+          type: boolean
+          description: False while tokens are estimated as one for three characters.
+        sections:
+          type: object
+          description: Tokens by section. Notes are the header and the limits.
+          required: [notes]
+          properties:
+            source:
+              type: integer
+            relationships:
+              type: integer
+            tests:
+              type: integer
+            history:
+              type: integer
+            notes:
+              type: integer
+        terms:
+          type: array
+          description: The words of the task that were searched for.
+          items:
+            type: object
+            required: [word, matches]
+            properties:
+              word:
+                type: string
+              matches:
+                type: integer
+                description: Number of symbols that have the word.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextItem"
+        affected:
+          type: array
+          description: Folders with code that uses the strongest matches.
+          items:
+            type: object
+            required: [path, symbols]
+            properties:
+              path:
+                type: string
+              symbols:
+                type: integer
+        unresolved:
+          type: array
+          description: Calls that may use the chosen code but could not be linked.
+          items:
+            $ref: "#/components/schemas/ImpactCallSite"
+        omitted:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [name, file, start_line, end_line, tokens, reason]
+            properties:
+              symbol_id:
+                type: string
+              name:
+                type: string
+              file:
+                type: string
+              start_line:
+                type: integer
+              end_line:
+                type: integer
+              tokens:
+                type: integer
+                description: What was left out, or 0 when it was not measured.
+              reason:
+                type: string
+                enum: [budget, excerpted, unavailable]
+        omitted_total:
+          type: integer
+        limitations:
+          type: array
+          items:
+            type: string
+        text:
+          type: string
+          description: The pack in Markdown, as an agent reads it.
+        duration_ms:
+          type: integer
+    ContextItem:
+      type: object
+      required: [section, detail, file, start_line, end_line, reasons, confidence, score, tokens]
+      properties:
+        section:
+          type: string
+          enum: [source, relationships, tests, history]
+        detail:
+          type: string
+          enum: [full, excerpt, signature]
+        symbol:
+          $ref: "#/components/schemas/Symbol"
+        file:
+          type: string
+        start_line:
+          type: integer
+          description: 0 for a commit.
+        end_line:
+          type: integer
+        reasons:
+          type: array
+          items:
+            type: string
+        confidence:
+          $ref: "#/components/schemas/Confidence"
+        score:
+          type: number
+          description: Compared with the best match, which has 1.
+        tokens:
+          type: integer
+        text:
+          type: string
     RelatedTest:
       type: object
       required: [file, line, distance, confidence, path]

@@ -4,6 +4,7 @@ import { AppProvider } from './AppContext';
 import { AppShell } from './components/layout/AppShell';
 import { EmptyState, Spinner } from './components/legacy';
 import { ChangesPage } from './pages/ChangesPage';
+import { ContextPage } from './pages/ContextPage';
 import { CityPage } from './pages/CityPage';
 import { ImpactPage } from './pages/ImpactPage';
 import { RepositoriesPage } from './pages/RepositoriesPage';
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/repo/:repoId/graph" element={<Suspense fallback={<Spinner label="Loading graph…" />}><GraphPage /></Suspense>} />
             <Route path="/repo/:repoId/impact" element={<ImpactPage />} />
             <Route path="/repo/:repoId/changes" element={<ChangesPage />} />
+            <Route path="/repo/:repoId/context" element={<ContextPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

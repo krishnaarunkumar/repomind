@@ -24,12 +24,12 @@ Last updated 2026-12-26, after Milestone 4. **Works** means it was run and check
 | Git changes | Works | Local repositories, with edits that are not committed. GitHub comparisons were tested with a pretended GitHub only |
 | Git history | Partial | The newest 1,000 commits locally, 100 from GitHub: timeline, most changed, changed together. History of a single function: planned |
 | Search | Partial | Names and full text. Search by meaning: M5 |
-| Context packs with a token budget | Planned, M5 | |
+| Context packs with a token budget | Works | Chooses code by words and relationships, without AI. Tokens are estimated |
 | AI provider | Planned, M5 | No provider is configured and no code leaves the server |
 | MCP server and connector | Planned, M6 | |
 | REST API | Works | For the features above; checked against `openapi.yaml` |
 | City view | Works | Folders, the files inside them, and their links; draws the 49 largest. Checked in Firefox only |
-| Dashboard | Partial | Repositories, city, symbols, graph, impact, changes. Other screens: M7 |
+| Dashboard | Partial | Repositories, city, symbols, graph, impact, changes, context. Other screens: M7 |
 | Analysis sandbox | Works | On Linux. Limits are in [SANDBOX.md](SANDBOX.md) |
 | Docker Compose on Linux | Works | |
 | Docker Compose on Windows | Untested | Needs a Windows machine; final check in M8 |

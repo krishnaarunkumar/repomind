@@ -261,6 +261,25 @@ func (c *Client) Commit(ctx context.Context, token, fullName, ref string) (strin
 	return out.SHA, err
 }
 
+// File returns a file at a commit.
+func (c *Client) File(ctx context.Context, token, fullName, path, commit string) ([]byte, error) {
+	var out struct {
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := c.get(ctx, "/repos/"+escape(fullName)+"/contents/"+escape(path)+"?ref="+url.QueryEscape(commit), token, &out); err != nil {
+		return nil, err
+	}
+	if out.Encoding != "base64" {
+		return nil, ErrNotFound // Larger than 1 MB, or not a file.
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(out.Content, "\n", ""))
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	return raw, nil
+}
+
 func validSHA(s string) bool {
 	return len(s) >= 40 && strings.Trim(s, "0123456789abcdef") == ""
 }

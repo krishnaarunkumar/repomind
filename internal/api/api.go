@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"repomind/internal/contextpack"
 	"repomind/internal/domain"
 	"repomind/internal/service"
 )
@@ -129,6 +130,7 @@ func (s *Server) Router() *gin.Engine {
 	repo.POST("/impact", s.analyseImpact)
 	repo.POST("/changes", s.analyzeChanges)
 	repo.GET("/history", s.getHistory)
+	repo.POST("/context", s.buildContext)
 	repo.GET("/search", s.search)
 	r.NoRoute(s.serveStatic)
 	return r
@@ -360,6 +362,27 @@ func (s *Server) analyzeChanges(c *gin.Context) {
 	report, err := s.service.Changes(c.Request.Context(), service.Target{Who: actor(c), Repository: id, Revision: body.Revision},
 		service.ChangeQuery{Base: strings.TrimSpace(body.Base), Depth: body.Depth})
 	s.respond(c, http.StatusOK, report, err)
+}
+
+func (s *Server) buildContext(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	body := struct {
+		Task      string   `json:"task"`
+		Budget    int      `json:"token_budget"`
+		Symbol    string   `json:"symbol"`
+		File      string   `json:"file"`
+		Languages []string `json:"languages"`
+		Revision  string   `json:"revision"`
+	}{Budget: contextpack.DefaultBudget}
+	if !bindBody(c, &body) {
+		return
+	}
+	pack, err := s.service.Context(c.Request.Context(), service.Target{Who: actor(c), Repository: id, Revision: body.Revision},
+		service.ContextQuery{Task: body.Task, Budget: body.Budget, Symbol: body.Symbol, File: body.File, Languages: body.Languages})
+	s.respond(c, http.StatusOK, pack, err)
 }
 
 func (s *Server) getHistory(c *gin.Context) {

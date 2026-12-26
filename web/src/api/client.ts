@@ -14,6 +14,8 @@ export type Confidence = Schemas['Confidence'];
 export type Symbol = Schemas['Symbol'];
 export type SymbolDetail = Schemas['SymbolDetail'];
 export type SearchResult = Schemas['SearchResult'];
+export type ContextPack = Schemas['ContextPack'];
+export type ContextItem = Schemas['ContextItem'];
 export type ChangeReport = Schemas['ChangeReport'];
 export type ChangedFile = Schemas['ChangedFile'];
 export type Commit = Schemas['Commit'];
@@ -107,6 +109,8 @@ export const api = {
       client.POST('/api/v1/repositories/{id}/impact', { params: repository(id), body: { symbol, direction, depth } }),
     ),
   getChanges: (id: number, base: string) => unwrap(client.POST('/api/v1/repositories/{id}/changes', { params: repository(id), body: base ? { base } : {} })),
+  buildContext: (id: number, body: { task: string; token_budget: number; symbol?: string; languages: string[] }) =>
+    unwrap(client.POST('/api/v1/repositories/{id}/context', { params: repository(id), body })),
   getHistory: (id: number, path: string, limit: number) =>
     unwrap(client.GET('/api/v1/repositories/{id}/history', { params: { ...repository(id), query: { path, limit } } })),
   search: (id: number, q: string, limit = 20) =>

@@ -173,6 +173,8 @@ type FileMeta struct {
 	SizeBytes   int64  `json:"size_bytes"`
 	ParseStatus string `json:"parse_status"`
 	LineCount   int    `json:"line_count"`
+	// Words are the stems of the words outside any symbol.
+	Words []string `json:"-"`
 }
 
 const (
@@ -205,6 +207,8 @@ type Symbol struct {
 	Doc                 string     `json:"doc,omitempty"`
 	File                string     `json:"file,omitempty"`
 	Language            string     `json:"language,omitempty"`
+	// Words are the stems of the words in the code.
+	Words []string `json:"-"`
 	// Bases and AssignedAttributes describe classes for the resolver.
 	Bases              []string `json:"bases,omitempty"`
 	AssignedAttributes []string `json:"assigned_attributes,omitempty"`
@@ -692,4 +696,65 @@ type ChangeReport struct {
 	RemovedKnown bool             `json:"removed_known"`
 	Impact       ImpactReport     `json:"impact"`
 	Limitations  []string         `json:"limitations"`
+}
+
+// ContextItem is one piece of evidence in a context pack.
+type ContextItem struct {
+	Section string `json:"section"` // "source", "relationships", "tests" or "history".
+	// Detail is "full", "excerpt" or "signature".
+	Detail    string  `json:"detail"`
+	Symbol    *Symbol `json:"symbol,omitempty"`
+	File      string  `json:"file"`
+	StartLine int     `json:"start_line"`
+	EndLine   int     `json:"end_line"`
+	// Reasons say why it was chosen, the strongest first.
+	Reasons    []string   `json:"reasons"`
+	Confidence Confidence `json:"confidence"`
+	Score      float64    `json:"score"` // Relative to the best match, which has 1.
+	Tokens     int        `json:"tokens"`
+	Text       string     `json:"text,omitempty"`
+}
+
+type ContextOmission struct {
+	SymbolID  string `json:"symbol_id,omitempty"`
+	Name      string `json:"name"`
+	File      string `json:"file"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+	Tokens    int    `json:"tokens"`
+	Reason    string `json:"reason"` // "budget", "excerpted" or "unavailable".
+}
+
+// ContextTerm is a word of the task and the number of symbols that have it.
+type ContextTerm struct {
+	Word    string `json:"word"`
+	Matches int    `json:"matches"`
+}
+
+type ContextFolder struct {
+	Path    string `json:"path"`
+	Symbols int    `json:"symbols"`
+}
+
+type ContextPack struct {
+	RepositoryID int64  `json:"repository_id"`
+	RevisionID   int64  `json:"revision_id"`
+	Commit       string `json:"commit"`
+	Task         string `json:"task"`
+	Budget       int    `json:"token_budget"`
+	Tokens       int    `json:"tokens"`
+	// TokensExact is false while tokens are estimated from the text.
+	TokensExact bool           `json:"tokens_exact"`
+	Sections    map[string]int `json:"sections"` // Tokens by section.
+	Terms       []ContextTerm  `json:"terms"`
+	Items       []ContextItem  `json:"items"`
+	// Affected lists the folders with code that uses the chosen code.
+	Affected     []ContextFolder   `json:"affected"`
+	Unresolved   []ImpactCallSite  `json:"unresolved"`
+	Omitted      []ContextOmission `json:"omitted"`
+	OmittedTotal int               `json:"omitted_total"`
+	Limitations  []string          `json:"limitations"`
+	// Text is the pack as an agent reads it.
+	Text       string `json:"text"`
+	DurationMS int64  `json:"duration_ms"`
 }

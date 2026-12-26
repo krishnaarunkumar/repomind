@@ -322,6 +322,12 @@ func TestGitHubRepository(t *testing.T) {
 	ann.want(404, "not_found", "POST", changes, m{"base": "gone"}, nil)
 	ann.want(400, "invalid_ref", "POST", changes, m{"base": "../../user"}, nil)
 	w.signIn("bob").want(404, "not_found", "POST", changes, nil, nil)
+	var pack domain.ContextPack
+	ann.want(200, "", "POST", fmt.Sprintf("/api/v1/repositories/%d/context", repo.ID), m{"task": "Change three"}, &pack)
+	if !strings.Contains(pack.Text, "func Three() {}") || pack.Commit != third {
+		t.Fatalf("context: %s", pack.Text)
+	}
+	w.signIn("bob").want(404, "not_found", "POST", fmt.Sprintf("/api/v1/repositories/%d/context", repo.ID), m{"task": "Change three"}, nil)
 	var history domain.History
 	ann.want(200, "", "GET", fmt.Sprintf("/api/v1/repositories/%d/history", repo.ID), nil, &history)
 	if history.Total != 3 || history.Commits[0].Hash != third || history.Commits[0].Subject != "Change c" || len(history.MostChanged) != 1 || history.MostChanged[0] != (domain.FileCount{Path: "a.go", Changes: 3}) {
